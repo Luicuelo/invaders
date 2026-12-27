@@ -69,10 +69,11 @@ class Model {
     private final int inertia;
     /** Cells the anchor advances in one move. */
     private int cellsPerMove;
-    /** The models it may collide with: none until {@link #onCollision} tells it. */
-    private List<? extends Model> others = List.of();
-    /** What to do with each one of them that it touches. */
-    private Consumer<Model> action;
+    /** What to do when it touches other models: one rule for each call to {@link #onCollision}. */
+    private final List<CollisionRule> collisionRules = new ArrayList<>();
+
+    /** Which models to look for, and what to do with each one that is touched. */
+    private record CollisionRule(List<? extends Model> others, Consumer<Model> action) { }
 
     /**
      * @param cells        the world where it lives
@@ -407,18 +408,19 @@ class Model {
 
     /**
      * From now on, at the end of every step, the model looks whether it touches any of the others,
-     * and does something with each one that it touches.
+     * and does something with each one that it touches. Each call adds a rule to the ones it had.
      *
      * @param action what to do; it receives the model that has been touched
      */
     void onCollision(List<? extends Model> others, Consumer<Model> action) {
-        this.others = others;
-        this.action = action;
+        collisionRules.add(new CollisionRule(others, action));
     }
 
     private void checkCollisions() {
-        for (Model other : collisions(others)) {
-            action.accept(other);
+        for (CollisionRule rule : collisionRules) {
+            for (Model other : collisions(rule.others())) {
+                rule.action().accept(other);
+            }
         }
     }
 
