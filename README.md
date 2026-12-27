@@ -13,7 +13,7 @@ it hits an invader or leaves the world. The
 invaders march together in the direction all of them share: one about to get
 within a sprite of an edge turns them all around, so the fewer columns are left
 the more room they have to march; shot down, one explodes and vanishes for good:
-it gives ten points, and crashing into one costs one of the three lives and makes
+it adds ten to the score, and crashing into one costs one of the three lives and makes
 the ship explode too, until it comes back to where it started. Everything else — the
 simulation, the sprites, the sounds — is meant to be replaced when you build your
 own game.
@@ -48,9 +48,9 @@ All painting happens inside `CellGrid`; nothing is drawn on the canvas directly.
 | `WorldRenderer` | Flushes the framebuffer to the canvas; drawing helpers |
 | `CellGrid` | Background layer, framebuffer, sprite and image stamps, toroidal wrap |
 | `Simulation` | Replaceable game model: `step()`, `paint()` |
-| `Scoreboard` | Points, lives and bullets left, stamped over the world with sprites |
-| `Model` | A model of the world: n sprites, a relative position per sprite, an anchor, a direction, a speed and the current frame of each sprite; a state machine of its own (`setState()` changes the state, and `enter()` and `exit()` say what happens on entering it and on leaving it); `step()` moves it when it is its turn, `paint()` paints it and `onCollision()` tells it what to do when it touches others |
-| `Model.Ship`, `Model.Invader1`…`Model.Invader6`, `Model.Bullet` | The models of this game: each one extends `Model` with its sprites, named in an enum, its states, and what only it can do: thrust, fire... Each invader class extends `Model.Invader`, which marches in the direction all of them share and turns them all around at the edge, with its own sprite and colour |
+| `Scoreboard` | Score, lives and bullets left, stamped over the world with sprites |
+| `Model` | A model of the world: an anchor, a direction, a speed and some pieces, each one a sprite with its relative position, the ticks of each frame and whether it is seen; a state machine of its own (`setState()` changes the state, and `enter()` and `exit()` say what happens on entering it and on leaving it); `step()` moves it when it is its turn, `paint()` paints it and `onCollision()` tells it what to do when it touches others |
+| `Model.Ship`, `Model.Invader1`…`Model.Invader6`, `Model.Bullet` | The models of this game: each one extends `Model` with its pieces, named in an enum, its states, and what only it can do: thrust, fire... Each invader class extends `Model.Invader`, which marches in the direction all of them share and turns them all around at the edge, with its own sprite and colour |
 | `Sprite` | A picture of one or more frames (stills of its animation), stored as bitmaps: one per frame and direction, and a colour per frame. It never changes, so several models can share it |
 | `Drawings` | The game's pictures as text: `#` is the contour and the other marks are fills with their intensity (`*` 75%, `X` 50%, `x` 25%, `.` 15%) |
 | `SpriteBuilder` | Turns the drawings into sprites; see [How a sprite is turned](#how-a-sprite-is-turned) |
@@ -159,7 +159,7 @@ src/
         WorldRenderer.java frame upload and drawing helpers
         CellGrid.java      background, framebuffer, stamps, toroidal wrap
         Simulation.java    replaceable game model (a ship that hunts an invader)
-        Scoreboard.java    points, lives and bullets left
+        Scoreboard.java    score, lives and bullets left
         Model.java         a model: sprites, position, heading, speed; and the ship, invader and bullet
         Sprite.java        frames, bitmaps per direction, colour per frame
         Drawings.java      the game's pictures, drawn as text
@@ -185,15 +185,18 @@ build/                     compiled classes and resources (generated, not versio
   returns them ready to stamp, as `hull(scale)` and `invader(kind, scale)` do:
   call `spriteOf` with one drawing and one colour per frame, and the number of
   directions: 8, 4, or 1 for a picture that never turns.
-- Write a class that extends `Model` for each visible thing: its sprites, a relative position per
-  sprite, the ticks between one move and the next, the cells of each move and its
-  inertia, the ticks between one turn, or change of speed, and the next. The rules say
+- Write a class that extends `Model` for each visible thing: the ticks between one
+  move and the next, the cells of each move and its inertia, the ticks between one
+  turn, or change of speed, and the next. `addPiece(name, sprite, x, y, frameTicks)` gives it each
+  of its sprites, at a position relative to its anchor, with the ticks that each frame
+  is seen, and the name, a value of an
+  enum of its own, is how the other methods call that piece. The rules say
   what the model wants, `aimAt()` for its direction, `aimAlong()` to go along
   a line at any angle and `setTargetTicksPerMove()`
-  for its speed, and call `step()` on every tick: the model turns, moves, changes
-  frame and changes speed when it is time for it, and answers whether it moved.
+  for its speed, and call `step()` on every tick: the model turns, moves
+  and changes speed when it is time for it, and answers whether it moved.
   The faster it goes, the further ahead of its anchor it is painted. `place()` sets
-  its position at once, `face()` its direction and `show()` its visible sprites.
+  its position at once, `face()` its direction and `showOnly()` its visible pieces.
   Each model has an enum of states, each lasting so many ticks, 0 for ever, and
   `nextState()` is the one it goes into when a state lasts out. `setState()`
   changes the state, and `enter()` and `exit()` say what the model does on entering a
@@ -201,9 +204,9 @@ build/                     compiled classes and resources (generated, not versio
   it does on each tick goes in its `step()`. `onCollision(models, action)` makes
   it look, at the end of every step, whether it touches any model of a list, and do
   something with it: rectangles first, then cell by cell. `setSolid()` leaves a
-  sprite out, such as a flame. `playOnce()` plays a sprite once along the ticks of
-  the state, from its first frame to its last. `Model.paint()` stamps
-  every shown sprite in the bitmap of its direction, its relative position
+  piece out, such as a flame. The animations start with the
+  state: one that lasts as long as its frames, like an explosion, shows them once. `Model.paint()` stamps
+  every shown piece in the bitmap of its direction, its relative position
   turned with the model.
 - Load PNGs with `Images.load` and stamp them with `CellGrid.stampImage`;
   derive variants with its other methods (mirrors, rotations, region copies).

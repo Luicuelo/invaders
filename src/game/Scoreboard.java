@@ -1,7 +1,7 @@
 package game;
 
 /**
- * What the player needs to know, painted over the world: the points on the left, the lives in the
+ * What the player needs to know, painted over the world: the score on the left, the lives in the
  * middle and the bullets on the right. It uses sprites without a {@link Model}, because nothing here
  * moves, turns or collides: they are stamped straight onto the grid.
  */
@@ -21,8 +21,8 @@ final class Scoreboard {
         this.cells = cells;
     }
 
-    void paint(int points, int lives, int bullets) {
-        paintNumber(points);
+    void paint(int score, int lives, int bullets) {
+        paintNumber(score);
         int livesLeft = (cells.columns() - lives * LIFE_WIDTH) / 2;
         for (int i = 0; i < lives; i++) {
             stamp(life, 0, livesLeft + i * LIFE_WIDTH);

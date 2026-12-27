@@ -21,7 +21,7 @@ import game.Model.Ship;
  * The rules of the game, to be replaced when building another one: a ship hunts rows of invaders,
  * five of each class, a class to a row, one row below another, and they all march together along
  * their path. What the player does becomes what the ship and its bullets want, and here it is
- * decided what happens when things touch, with the points and the lives. How each thing looks,
+ * decided what happens when things touch, with the score and the lives. How each thing looks,
  * moves and sounds is in its own class: {@link Ship}, {@link Invader} with its classes and
  * {@link Bullet}. W or UP thrusts, the mouse steers, and its button or SPACE fires.
  */
@@ -33,7 +33,7 @@ final class Simulation {
     /** Every invader, row after row, from the top one to the bottom one. */
     private final List<Invader> invaders = new ArrayList<>();
     private final Scoreboard scoreboard;
-    private int points;
+    private int score;
     private int lives = 3;
     private final Sound sound;
     private final Set<KeyCode> keys = EnumSet.noneOf(KeyCode.class);
@@ -57,10 +57,10 @@ final class Simulation {
             ship.setState(Ship.State.EXPLODING);
             ((Invader) hit).setState(Invader.State.EXPLODING);
         });
-        // A bullet reaches an invader: both disappear, and it gives points.
+        // A bullet reaches an invader: both disappear, and the score goes up.
         for (Invader invader : invaders) {
             invader.onCollision(ship.bullets, hit -> {
-                points += invader.points;
+                score += invader.score;
                 ((Bullet) hit).setState(Bullet.State.RELOADING);
                 invader.setState(Invader.State.EXPLODING);
             });
@@ -188,6 +188,6 @@ final class Simulation {
             bullet.paint();
         }
         ship.paint();
-        scoreboard.paint(points, lives, ship.ammo());
+        scoreboard.paint(score, lives, ship.ammo());
     }
 }
