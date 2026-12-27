@@ -17,11 +17,6 @@ final class SpriteBuilder {
     private static final int SOLID = 255;
     /** Points per side of a cell on the canvas where drawings are turned: 4 by 4 in each cell. */
     private static final int SAMPLES = 4;
-    /** Votes of each contour point; a point of the fill has one. It keeps the contour closed. */
-    private static final int CONTOUR_VOTES = 2;
-
-    /** How many kinds of invader there are. */
-    static final int INVADER_KINDS = Drawings.INVADERS.length;
 
     /**
      * The hull of the ship: one white frame, turned to every direction.
@@ -53,7 +48,7 @@ final class SpriteBuilder {
     /**
      * An invader: two yellow frames, the same whichever way it faces.
      *
-     * @param kind  which invader, from 0 (top row) to {@link #INVADER_KINDS} - 1
+     * @param kind  which invader, from 0, the top row; see {@link Drawings#INVADERS}
      * @param scale cells of a bitmap per cell of the drawing
      */
     static Sprite invader(int kind, int scale) {
@@ -284,7 +279,7 @@ final class SpriteBuilder {
      * <li>Background or drawing: when more than half of the points are empty the cell is
      * background, and keeps only a faint trace of the drawing that softens the edge.
      * <li>Which intensity of the drawing: the one with the most points wins, and the points of
-     * the contour count CONTOUR_VOTES times, or else the fill would open gaps in it.
+     * the contour count twice, or else the fill would open gaps in it.
      * </ol>
      */
     private static int vote(int[] counts) {
@@ -294,7 +289,7 @@ final class SpriteBuilder {
             return (int) Math.round(SOLID / 2.0 * drawn / points);
         }
         int winner = SOLID;
-        int most = counts[SOLID] * CONTOUR_VOTES;
+        int most = counts[SOLID] * 2;
         for (int intensity = SOLID - 1; intensity > 0; intensity--) {
             if (counts[intensity] > most) {
                 most = counts[intensity];

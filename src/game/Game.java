@@ -17,20 +17,14 @@ import javafx.stage.Stage;
 public class Game extends Application {
     private static final int DEFAULT_WIDTH = 800;
     private static final int DEFAULT_HEIGHT = 600;
-    private static final int DEFAULT_CELL_SIZE = 2;
-    private static final long MAX_FRAME_BYTES = 128L * 1024 * 1024;
-    /** Simulation ticks that must elapse before the screen is painted again. */
-    private static final int TICKS_PER_PAINT = 1;
 
     private final FrameTimer frameTimer = new FrameTimer();
     private WorldRenderer renderer;
     private Sound sound;
     private AnimationTimer animationTimer;
-    private int ticksSincePaint;
     private Button startButton;
     private Button pauseButton;
     private Button iterationButton;
-    private Button resetButton;
     private Label iterationLabel;
     private long iterations;
     private boolean running;
@@ -44,8 +38,8 @@ public class Game extends Application {
         Map<String, String> parameters = getParameters().getNamed();
         int width = positiveParameter(parameters, "width", DEFAULT_WIDTH);
         int height = positiveParameter(parameters, "height", DEFAULT_HEIGHT);
-        int cellSize = positiveParameter(parameters, "cell-size", DEFAULT_CELL_SIZE);
-        if ((long) width * height > MAX_FRAME_BYTES / 4) {
+        int cellSize = positiveParameter(parameters, "cell-size", 2);
+        if ((long) width * height > 32 * 1024 * 1024) {    // 128 MB, at four bytes per pixel
             System.err.println("Dimensions are too large; using the defaults.");
             width = DEFAULT_WIDTH;
             height = DEFAULT_HEIGHT;
@@ -63,7 +57,7 @@ public class Game extends Application {
         startButton = new Button("Start");
         pauseButton = new Button("Pause");
         iterationButton = new Button("Iteration");
-        resetButton = new Button("Reset");
+        Button resetButton = new Button("Reset");
         iterationLabel = new Label();
         startButton.setOnAction(event -> startAnimation());
         pauseButton.setOnAction(event -> pauseAnimation());
@@ -84,7 +78,7 @@ public class Game extends Application {
         animationTimer = new AnimationTimer() {
             /**
              * One pulse: advances the simulation by the ticks that fit in the elapsed
-             * time and, every {@code TICKS_PER_PAINT} ticks, paints the screen.
+             * time and, if there was any, paints the screen once.
              */
             @Override
             public void handle(long now) {
@@ -93,9 +87,7 @@ public class Game extends Application {
                     for (int i = 0; i < ticks; i++) {
                         tick();
                     }
-                    ticksSincePaint += ticks;
-                    if (ticksSincePaint >= TICKS_PER_PAINT) {
-                        ticksSincePaint = 0;      // at most one picture per pulse
+                    if (ticks > 0) {
                         renderer.paint();
                         iterationLabel.setText("Iteration: " + iterations);
                     }
@@ -146,7 +138,6 @@ public class Game extends Application {
 
     private void startAnimation() {
         frameTimer.reset();
-        ticksSincePaint = 0;
         running = true;
         updateControls();
         animationTimer.start();
@@ -204,11 +195,6 @@ public class Game extends Application {
     private static final class FrameTimer {
         /** Length of one simulation tick: sixty per second. */
         private static final long TICK_NANOS = 1_000_000_000L / 60;
-        /**
-         * Longest delay one pulse makes up: four ticks, that is, down to about
-         * fifteen pulses per second.
-         */
-        private static final int MAX_TICKS_PER_PULSE = 4;
 
         /** Timestamp of the previous pulse, in nanoseconds; -1 before the first one. */
         private long last = -1;
@@ -232,8 +218,8 @@ public class Game extends Application {
                 last = now;
                 return 0;                      // the first pulse only opens the count
             }
-            long elapsed = Math.max(0,
-                    Math.min(now - last, TICK_NANOS * MAX_TICKS_PER_PULSE));
+            // One pulse makes up four ticks at most: down to about fifteen pulses per second.
+            long elapsed = Math.max(0, Math.min(now - last, TICK_NANOS * 4));
             last = now;
             pending += elapsed;
 

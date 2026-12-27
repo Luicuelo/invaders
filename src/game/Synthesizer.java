@@ -27,10 +27,6 @@ final class Synthesizer {
     private static final int SAMPLES_PER_SECOND = 44_100;
     /** Samples the chip plays at a time: 10 ms, which is also the precision of the notes. */
     private static final int BLOCK = SAMPLES_PER_SECOND / 100;
-    /** Blocks waiting in the sound card: fewer answer sooner, more resist a busy computer. */
-    private static final int BLOCKS_AHEAD = 6;
-    /** Blocks thrown away at the start: the chip clicks when it is switched on. */
-    private static final int WARM_UP_BLOCKS = 100;
 
     // Registers of the SID. Each voice has seven, one voice after another; the volume is common.
     private static final int FREQUENCY_LOW = 0;
@@ -39,12 +35,7 @@ final class Synthesizer {
     private static final int CONTROL = 4;
     private static final int ATTACK_DECAY = 5;
     private static final int SUSTAIN_RELEASE = 6;
-    private static final int REGISTERS_PER_VOICE = 7;
     private static final int VOLUME = 24;
-    /** Bit of the control register that holds the key down. */
-    private static final int KEY_DOWN = 1;
-    /** Half of the pulse wave up and half down: a square wave. */
-    private static final int SQUARE = 8;
 
     private final SID sid = new SID();
     private final Voice[] voices = {new Voice(0), new Voice(1), new Voice(2)};
@@ -53,7 +44,8 @@ final class Synthesizer {
     Synthesizer() {
         sid.set_sampling_parameters(CLOCK_HZ, sampling_method.SAMPLE_FAST, SAMPLES_PER_SECOND, -1, 0.97);
         sid.write(VOLUME, 15);
-        for (int i = 0; i < WARM_UP_BLOCKS; i++) {
+        // The chip clicks when it is switched on: its first second is thrown away.
+        for (int i = 0; i < 100; i++) {
             nextBlock();
         }
         Thread player = new Thread(this::playLoop, "sound-synthesizer");
@@ -133,7 +125,8 @@ final class Synthesizer {
         AudioFormat format = new AudioFormat(SAMPLES_PER_SECOND, 16, 1, true, false);
         byte[] bytes = new byte[BLOCK * 2];
         try (SourceDataLine line = AudioSystem.getSourceDataLine(format)) {
-            line.open(format, bytes.length * BLOCKS_AHEAD);
+            // Six blocks wait in the card: fewer answer sooner, more resist a busy computer.
+            line.open(format, bytes.length * 6);
             line.start();
             while (!closed) {
                 toBytes(nextBlock(), bytes);
@@ -177,7 +170,7 @@ final class Synthesizer {
         private double hzPerBlock;
 
         Voice(int number) {
-            base = number * REGISTERS_PER_VOICE;
+            base = number * 7;    // each voice has seven registers
         }
 
         void press(Instrument newInstrument, double newHz, int samples) {
@@ -186,10 +179,10 @@ final class Synthesizer {
             samplesLeft = samples;
             hzPerBlock = 0;
             setFrequency(newHz);
-            sid.write(base + PULSE_WIDTH_HIGH, SQUARE);
+            sid.write(base + PULSE_WIDTH_HIGH, 8);    // half up and half down: a square wave
             sid.write(base + ATTACK_DECAY, instrument.attack() << 4 | instrument.decay());
             sid.write(base + SUSTAIN_RELEASE, instrument.sustain() << 4 | instrument.release());
-            sid.write(base + CONTROL, waveBit() | KEY_DOWN);
+            sid.write(base + CONTROL, waveBit() | 1);    // the last bit holds the key down
         }
 
         /** The frequency will reach this one when the note ends. */

@@ -285,8 +285,7 @@ rondas:
      muy tenue, según cuántos puntos pintados tenga, que suaviza el borde.
 
   2. ¿Qué parte del dibujo?
-     Gana la intensidad con más puntos. Los del borde (#) cuentan el doble
-     (CONTOUR_VOTES = 2).
+     Gana la intensidad con más puntos. Los del borde (#) cuentan el doble.
 
 ¿Por qué el doble? El borde mide solo una celda. Al girar se reparte entre dos y
 puede perder en ambas por poco, y entonces se ve un hueco. Un caso real de la nave
@@ -367,7 +366,8 @@ En SpriteBuilder:
               scale);
   }
 
-Después, en Simulation, se crea el sprite una vez y un Model por cada ovni que haya en
+Después se crea el sprite una vez y un Model (mejor, una clase Ufo que herede de Model,
+como Ship o Invader, al final de Model.java) por cada ovni que haya en
 pantalla. Cada modelo se coloca con place(), avanza con step() y se pinta con paint().
 Si tiene varios frames, step() también avanza la animación.
 

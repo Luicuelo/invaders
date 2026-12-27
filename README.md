@@ -44,7 +44,8 @@ All painting happens inside `CellGrid`; nothing is drawn on the canvas directly.
 | `CellGrid` | Background layer, framebuffer, sprite and image stamps, toroidal wrap |
 | `Simulation` | Replaceable game model: `step()`, `paint()` |
 | `Scoreboard` | Points, lives and bullets left, stamped over the world with sprites |
-| `Model` | A model of the world: n sprites, a relative position per sprite, an anchor, a direction, a speed and the current frame of each sprite; `step()` moves it when it is its turn, `paint()` paints it and `collisions()` tells which others it touches |
+| `Model` | A model of the world: n sprites, a relative position per sprite, an anchor, a direction, a speed and the current frame of each sprite; `step()` moves it when it is its turn, `paint()` paints it and `onCollision()` tells it what to do when it touches others |
+| `Model.Ship`, `Model.Invader`, `Model.Bullet` | The models of this game: each one extends `Model` with its sprites, named in an enum, and what only it can do: thrust, implode... |
 | `Sprite` | A picture of one or more frames (stills of its animation), stored as bitmaps: one per frame and direction, and a colour per frame. It never changes, so several models can share it |
 | `Drawings` | The game's pictures as text: `#` is the contour and the other marks are fills with their intensity (`*` 75%, `X` 50%, `x` 25%, `.` 15%) |
 | `SpriteBuilder` | Turns the drawings into sprites; see [How a sprite is turned](#how-a-sprite-is-turned) |
@@ -154,7 +155,7 @@ src/
         CellGrid.java      background, framebuffer, stamps, toroidal wrap
         Simulation.java    replaceable game model (a ship that hunts an invader)
         Scoreboard.java    points, lives and bullets left
-        Model.java         a model: sprites, relative positions, anchor, direction, speed
+        Model.java         a model: sprites, position, heading, speed; and the ship, invader and bullet
         Sprite.java        frames, bitmaps per direction, colour per frame
         Drawings.java      the game's pictures, drawn as text
         SpriteBuilder.java turns the drawings into sprites
@@ -172,14 +173,14 @@ build/                     compiled classes and resources (generated, not versio
 
 ## Building your own game
 
-- Replace `Simulation`: `step(cells, iterations)` advances the simulation,
-  `paint(cells)` paints what the world should show. The animation loop calls
+- Replace `Simulation`: `step(iterations)` advances the simulation,
+  `paint()` paints what the world should show. The animation loop calls
   them through `WorldRenderer.step()` and `WorldRenderer.paint()`.
 - Draw pictures as text in `Drawings` and add a method to `SpriteBuilder` that
   returns them ready to stamp, as `hull(scale)` and `invader(kind, scale)` do:
   call `spriteOf` with one drawing and one colour per frame, and the number of
   directions: 8, 4, or 1 for a picture that never turns.
-- Compose each visible thing as a `Model`: its sprites, a relative position per
+- Write a class that extends `Model` for each visible thing: its sprites, a relative position per
   sprite, the ticks between one move and the next, the cells of each move and its
   inertia, the ticks between one turn, or change of speed, and the next. The rules say
   what the model wants, `aimAt()` for its direction, `aimAlong()` to go along
@@ -188,8 +189,9 @@ build/                     compiled classes and resources (generated, not versio
   frame and changes speed when it is time for it, and answers whether it moved.
   The faster it goes, the further ahead of its anchor it is painted. `place()` sets
   its position at once, `face()` its direction and `show()` its visible sprites.
-  `collisions(models, cells)` answers which models of a list it touches: rectangles
-  first, then cell by cell. `setSolid()` leaves a sprite out, such as a flame.
+  `onCollision(models, action)` makes it look, at the end of every step, whether it
+  touches any model of a list, and do something with it: rectangles first, then
+  cell by cell. `setSolid()` leaves a sprite out, such as a flame.
   `playOnce()` shows a sprite from its first frame to its last and then hides it,
   as the implosion of the invader does. `Model.paint()` stamps
   every shown sprite in the bitmap of its direction, its relative position

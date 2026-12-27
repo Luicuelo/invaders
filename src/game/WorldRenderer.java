@@ -1,13 +1,11 @@
 package game;
 
-import java.nio.ByteBuffer;
 import java.util.Objects;
 
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.image.PixelFormat;
 import javafx.scene.image.PixelWriter;
 import javafx.scene.image.WritableImage;
-import javafx.scene.image.WritablePixelFormat;
 import javafx.scene.input.KeyCode;
 
 /**
@@ -16,8 +14,6 @@ import javafx.scene.input.KeyCode;
  * state. It also offers drawing primitives over the background layer of the grid.
  */
 final class WorldRenderer {
-    private static final WritablePixelFormat<ByteBuffer> PIXEL_FORMAT = PixelFormat.getByteBgraInstance();
-
     private final GraphicsContext graphics;
     private final int width;
     private final int height;
@@ -49,7 +45,7 @@ final class WorldRenderer {
      * @param iterations ticks taken so far, passed to the model to time its behaviour
      */
     void step(long iterations) {
-        simulation.step(cells, iterations);
+        simulation.step(iterations);
     }
 
     /** One picture of the current state of the world. */
@@ -85,8 +81,7 @@ final class WorldRenderer {
     /** Throws the world away and starts the simulation over from the beginning. */
     void reset() {
         cells = new CellGrid(width, height, cellSize);
-        simulation = new Simulation(sound);
-        simulation.initialize(cells);
+        simulation = new Simulation(cells, sound);
         renderFrame();
     }
 
@@ -233,8 +228,8 @@ final class WorldRenderer {
 
     private void renderFrame() {
         cells.paint();
-        simulation.paint(cells);
-        pixelWriter.setPixels(0, 0, width, height, PIXEL_FORMAT, cells.frameBuffer(), 0,
+        simulation.paint();
+        pixelWriter.setPixels(0, 0, width, height, PixelFormat.getByteBgraInstance(), cells.frameBuffer(), 0,
                 width * CellGrid.BYTES_PER_PIXEL);
         present();
     }

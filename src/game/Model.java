@@ -3,6 +3,11 @@ package game;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Consumer;
+
+import game.Sound.Instrument;
+import game.Sound.Note;
+import game.Sound.Tune;
 
 /**
  * A model of the world: n sprites, each at a position relative to the model's anchor, and one
@@ -13,8 +18,21 @@ import java.util.List;
  * <p>The relative positions are given for a model facing north; turning the model turns the
  * bitmap and the relative position of every sprite. The turned positions of the eight directions
  * are worked out once, when the model is built, so painting never repeats the trigonometry.
+ *
+ * <p>The things of the game are at the end of the file: {@link Ship}, {@link Invader} and
+ * {@link Bullet}. Each one extends this class and names its sprites with an enum of its own, in
+ * the order in which it gives them to the constructor. The methods about one sprite take a value of
+ * that enum.
  */
-final class Model {
+class Model {
+    /**
+     * Cells of a bitmap per cell of a drawing: one leaves every sprite at the size of its own
+     * text drawing, two doubles them all, each in proportion to its drawing.
+     */
+    static final int SCALE = 2;
+
+    /** The world where the model lives: it moves over it, collides in it and is painted on it. */
+    final CellGrid cells;
     private final Sprite[] sprites;
     /** Position of each sprite relative to the anchor, per direction: [direction][sprite]{x, y}. */
     private final int[][][] positions;
@@ -51,19 +69,25 @@ final class Model {
     private final int inertia;
     /** Cells the anchor advances in one move. */
     private int cellsPerMove;
+    /** The models it may collide with: none until {@link #onCollision} tells it. */
+    private List<? extends Model> others = List.of();
+    /** What to do with each one of them that it touches. */
+    private Consumer<Model> action;
 
     /**
+     * @param cells        the world where it lives
      * @param sprites      sprites of the model
      * @param positions    one relative position {@code {x, y}} per sprite, facing north
      * @param ticksPerMove ticks between one move and the next at the normal speed
      * @param cellsPerMove cells it advances in one move
      * @param inertia      ticks between one turn, or change of speed, and the next
      */
-    Model(Sprite[] sprites, int[][] positions, int ticksPerMove, int cellsPerMove,
+    Model(CellGrid cells, Sprite[] sprites, int[][] positions, int ticksPerMove, int cellsPerMove,
             int inertia) {
         if (sprites.length != positions.length) {
             throw new IllegalArgumentException("There must be one position per sprite");
         }
+        this.cells = cells;
         this.sprites = sprites;
         this.positions = turnedPositions(positions);
         shown = new boolean[sprites.length];
@@ -107,8 +131,8 @@ final class Model {
     }
 
     /** Changes the cells it advances in one move. With zero it stands still, but its frames go on. */
-    void setCellsPerMove(int cells) {
-        cellsPerMove = cells;
+    void setCellsPerMove(int distance) {
+        cellsPerMove = distance;
     }
 
     /** Sets the speed the model wants to reach: the fewer ticks between moves, the faster. */
@@ -118,7 +142,8 @@ final class Model {
 
     /**
      * One tick of the model: it turns, moves, changes frame and changes speed, each thing when it
-     * is time for it.
+     * is time for it. At the end it looks for collisions, even if it has not moved: the others may
+     * have come to it.
      *
      * <p>The speed only changes at a move. When the model slows down its lead loses one cell, and
      * the one that the anchor advances makes up for it: the picture never goes backwards.
@@ -126,21 +151,22 @@ final class Model {
      * @param iterations ticks taken so far
      * @return whether the model has moved
      */
-    boolean step(CellGrid cells, long iterations) {
+    boolean step(long iterations) {
         if (iterations % inertia == 0) {
             turn();
             speedChangeDue = true;
         }
-        if (iterations % ticksPerMove != 0) {
-            return false;
+        boolean moves = iterations % ticksPerMove == 0;
+        if (moves) {
+            move();
+            animate();
+            if (speedChangeDue) {
+                ticksPerMove += Integer.signum(targetTicksPerMove - ticksPerMove);
+                speedChangeDue = false;
+            }
         }
-        move(cells);
-        animate();
-        if (speedChangeDue) {
-            ticksPerMove += Integer.signum(targetTicksPerMove - ticksPerMove);
-            speedChangeDue = false;
-        }
-        return true;
+        checkCollisions();
+        return moves;
     }
 
     /**
@@ -148,7 +174,7 @@ final class Model {
      * the opposite one. The longer of its two axes advances {@code cellsPerMove}, so on a diagonal
      * both do.
      */
-    private void move(CellGrid cells) {
+    private void move() {
         double dx = Math.sin(Math.toRadians(heading));
         double dy = -Math.cos(Math.toRadians(heading));
         double longer = Math.max(Math.abs(dx), Math.abs(dy));
@@ -231,8 +257,9 @@ final class Model {
     }
 
     /**
-     * Sets the direction the model wants to face: of the eight, the closest to the given
-     * cell. When the cell is under the model it goes straight on; otherwise it would turn for ever about it.
+     * Sets the direction the model wants to face: of the eight, the closest to the
+     * given cell. When the cell is under the model it goes straight on; otherwise it would turn for
+     * ever about it.
      */
     void aimAt(int x, int y) {
         targetHeading = distanceTo(x, y) > radius()
@@ -254,7 +281,7 @@ final class Model {
     }
 
     /** Half the width of the main sprite: closer than this, a cell is under the model. */
-    private int radius() {
+    int radius() {
         return sprites[0].getWidth(0) / 2;
     }
 
@@ -265,25 +292,25 @@ final class Model {
     }
 
     /** Shows or hides one sprite of the model. Its animation goes over and over. */
-    void show(int sprite, boolean shown) {
-        this.shown[sprite] = shown;
-        once[sprite] = false;
+    void show(Enum<?> part, boolean shown) {
+        this.shown[part.ordinal()] = shown;
+        once[part.ordinal()] = false;
     }
 
     /** Shows one sprite from its first frame to its last one, and then hides it. */
-    void playOnce(int sprite) {
-        shown[sprite] = true;
-        once[sprite] = true;
-        currentFrames[sprite] = 0;
+    void playOnce(Enum<?> part) {
+        shown[part.ordinal()] = true;
+        once[part.ordinal()] = true;
+        currentFrames[part.ordinal()] = 0;
     }
 
-    boolean isShown(int sprite) {
-        return shown[sprite];
+    boolean isShown(Enum<?> part) {
+        return shown[part.ordinal()];
     }
 
     /** Makes one sprite of the model collide or not. All of them do unless told otherwise. */
-    void setSolid(int sprite, boolean solid) {
-        this.solid[sprite] = solid;
+    void setSolid(Enum<?> part, boolean solid) {
+        this.solid[part.ordinal()] = solid;
     }
 
     /**
@@ -321,13 +348,13 @@ final class Model {
     }
 
     /** Column of the point some cells in front of the place where the model is seen. */
-    int columnAhead(int cells) {
-        return (int) Math.round(column) + along(direction.dx(), lead() + cells);
+    int columnAhead(int distance) {
+        return (int) Math.round(column) + along(direction.dx(), lead() + distance);
     }
 
     /** Row of the point some cells in front of the place where the model is seen. */
-    int rowAhead(int cells) {
-        return (int) Math.round(row) + along(direction.dy(), lead() + cells);
+    int rowAhead(int distance) {
+        return (int) Math.round(row) + along(direction.dy(), lead() + distance);
     }
 
     /**
@@ -345,7 +372,7 @@ final class Model {
      * centred on its relative position turned with the model. The anchor is taken where the lead
      * puts it. Painting changes nothing in the model.
      */
-    void paint(CellGrid cells) {
+    void paint() {
         for (int i = 0; i < sprites.length; i++) {
             if (!shown[i]) {
                 continue;
@@ -379,13 +406,30 @@ final class Model {
     }
 
     /**
+     * From now on, at the end of every step, the model looks whether it touches any of the others,
+     * and does something with each one that it touches.
+     *
+     * @param action what to do; it receives the model that has been touched
+     */
+    void onCollision(List<? extends Model> others, Consumer<Model> action) {
+        this.others = others;
+        this.action = action;
+    }
+
+    private void checkCollisions() {
+        for (Model other : collisions(others)) {
+            action.accept(other);
+        }
+    }
+
+    /**
      * The models of the list that this one touches now, itself apart. The rectangles go first:
      * they are quick to compare and leave very few models to look at cell by cell.
      */
-    List<Model> collisions(List<Model> models, CellGrid cells) {
+    List<Model> collisions(List<? extends Model> models) {
         List<Model> touched = new ArrayList<>();
         for (Model other : models) {
-            if (other != this && isNear(other, cells) && touches(other, cells)) {
+            if (other != this && isNear(other) && touches(other)) {
                 touched.add(other);
             }
         }
@@ -393,10 +437,10 @@ final class Model {
     }
 
     /** Whether the rectangle of a sprite of this model overlaps that of one of the other. */
-    boolean isNear(Model other, CellGrid cells) {
+    boolean isNear(Model other) {
         for (int i = 0; i < sprites.length; i++) {
             for (int j = 0; j < other.sprites.length; j++) {
-                if (collides(i) && other.collides(j) && spritesNear(i, other, j, cells)) {
+                if (collides(i) && other.collides(j) && spritesNear(i, other, j)) {
                     return true;
                 }
             }
@@ -405,10 +449,10 @@ final class Model {
     }
 
     /** Whether this model and the other paint the same cell. */
-    boolean touches(Model other, CellGrid cells) {
+    boolean touches(Model other) {
         for (int i = 0; i < sprites.length; i++) {
             for (int j = 0; j < other.sprites.length; j++) {
-                if (collides(i) && other.collides(j) && spritesTouch(i, other, j, cells)) {
+                if (collides(i) && other.collides(j) && spritesTouch(i, other, j)) {
                     return true;
                 }
             }
@@ -421,7 +465,7 @@ final class Model {
         return shown[sprite] && solid[sprite];
     }
 
-    private boolean spritesNear(int mine, Model other, int theirs, CellGrid cells) {
+    private boolean spritesNear(int mine, Model other, int theirs) {
         int dx = shortWay(left(mine), other.left(theirs), cells.columns());
         int dy = shortWay(top(mine), other.top(theirs), cells.rows());
         return dx < width(mine) && dx + other.width(theirs) > 0
@@ -429,7 +473,7 @@ final class Model {
     }
 
     /** Looks only at the cells that both rectangles share, counted from the corner of mine. */
-    private boolean spritesTouch(int mine, Model other, int theirs, CellGrid cells) {
+    private boolean spritesTouch(int mine, Model other, int theirs) {
         int dx = shortWay(left(mine), other.left(theirs), cells.columns());
         int dy = shortWay(top(mine), other.top(theirs), cells.rows());
         int right = Math.min(width(mine), dx + other.width(theirs));
@@ -451,5 +495,190 @@ final class Model {
      */
     private static int shortWay(int from, int to, int size) {
         return Math.floorMod(to - from + size / 2, size) - size / 2;
+    }
+
+    /**
+     * The ship of the player: a hull and, while it thrusts, the flame behind it. It carries a few
+     * bullets, and gets back the ones it fires little by little.
+     */
+    static final class Ship extends Model {
+        /** The sprites of the ship, in the order the constructor gives them. */
+        private enum Part { HULL, FLAME }
+
+        /** Ticks between one move and the next with the thruster off. */
+        private static final int TICKS_PER_MOVE = 5;
+        /** Bullets it can carry. */
+        private static final int MAX_AMMO = 5;
+
+        /** Bullets left to fire. */
+        private int ammo = MAX_AMMO;
+        /** First tick when it can fire again. */
+        private long nextShotTick;
+        private final Sound sound;
+
+        Ship(CellGrid cells, Sound sound) {
+            super(cells, new Sprite[] {SpriteBuilder.hull(SCALE), SpriteBuilder.flame(SCALE)},
+                    new int[][] {{0, 0}, {0, 13 * SCALE}},    // the flame hangs one hull below
+                    TICKS_PER_MOVE, 1,
+                    6);    // inertia: with more ticks between turns, it feels heavier
+            this.sound = sound;
+            setSolid(Part.FLAME, false);
+            face(Direction.E);
+        }
+
+        @Override
+        boolean step(long iterations) {
+            if (iterations % 60 == 0) {    // one bullet back every second
+                ammo = Math.min(MAX_AMMO, ammo + 1);
+            }
+            playEngine();
+            return super.step(iterations);
+        }
+
+        /** Whether it has bullets and enough time has passed since the last shot. */
+        boolean canFire(long iterations) {
+            return ammo > 0 && iterations >= nextShotTick;
+        }
+
+        /** Spends a bullet, which leaves from the nose. */
+        Bullet fire(long iterations) {
+            ammo--;
+            nextShotTick = iterations + 10;    // at most six a second
+            Bullet.playShot(sound);
+            return new Bullet(this);
+        }
+
+        int ammo() {
+            return ammo;
+        }
+
+        /** Turns the thruster on or off: the ship shows its flame and speeds up little by little. */
+        void thrust(boolean on) {
+            show(Part.FLAME, on);
+            setTargetTicksPerMove(on ? 1 : TICKS_PER_MOVE);
+        }
+
+        /**
+         * The hiss of the thruster while the flame is seen. It is called on every tick, so
+         * releasing the key, a pause or a reset put it right without extra events.
+         */
+        private void playEngine() {
+            if (isShown(Part.FLAME)) {
+                sound.start(Instrument.ENGINE, 1500);
+            } else {
+                sound.stop(Instrument.ENGINE);
+            }
+        }
+
+        /** It has run into something: a low noise that dies away. */
+        void explode() {
+            sound.play(Instrument.EXPLOSION, 600, 750);
+        }
+    }
+
+    /** An invader: it walks to the right and, when it is hit, it implodes. */
+    static final class Invader extends Model {
+        /**
+         * The march, one note per step, common to all the invaders. The notes are those of the 1978
+         * arcade machine, which was a little out of tune, put in tune and one octave lower. Each one
+         * lasts 67 ms, four frames of that machine.
+         */
+        static final Tune MARCH = new Tune(Instrument.MARCH, 67,
+                Note.D.hz(1), Note.C.hz(1), Note.B.hz(0), Note.A_SHARP.hz(0));
+        /** The sound of the implosion, one falling note per frame. */
+        private static final Tune BLOP = new Tune(Instrument.BLOP, 80,
+                Note.C.hz(5), Note.G.hz(4), Note.C.hz(4));
+
+        /** The sprites of the invader, in the order the constructor gives them. */
+        private enum Part { BODY, IMPLOSION }
+
+        private static final int CELLS_PER_MOVE = 4 * SCALE;
+
+        /** Ticks since it was hit: the frames of the implosion follow them, so all last the same. */
+        private long implosionTicks;
+        /** The ship, to start again far from it. */
+        private final Ship ship;
+        private final Sound sound;
+
+        /**
+         * @param kind which invader, from the top row of the formation to the bottom one; see
+         *             {@link Drawings#INVADERS}
+         * @param ship the ship that hunts it
+         */
+        Invader(CellGrid cells, int kind, Ship ship, Sound sound) {
+            super(cells, new Sprite[] {SpriteBuilder.invader(kind, SCALE), SpriteBuilder.implosion(SCALE)},
+                    new int[][] {{0, 0}, {0, 0}},
+                    10, CELLS_PER_MOVE,    // one move every ten ticks
+                    1);
+            this.ship = ship;
+            this.sound = sound;
+            setSolid(Part.IMPLOSION, false);
+            face(Direction.E);
+        }
+
+        /** Appears in a cell, whole and walking. */
+        void start(int column, int row) {
+            place(column, row);
+            show(Part.BODY, true);
+            show(Part.IMPLOSION, false);
+            setCellsPerMove(CELLS_PER_MOVE);
+        }
+
+        /** Stops and, instead of its body, shows the implosion. */
+        void implode() {
+            implosionTicks = 0;
+            setCellsPerMove(0);
+            show(Part.BODY, false);
+            playOnce(Part.IMPLOSION);
+            BLOP.rewind();
+            BLOP.playNext(sound);
+        }
+
+        /** Whether the implosion is still being seen. */
+        boolean isImploding() {
+            return isShown(Part.IMPLOSION);
+        }
+
+        /**
+         * Every step sounds, walking or imploding. When the implosion has ended, the invader starts
+         * again half a world away from the ship, so that they do not crash at once.
+         */
+        @Override
+        boolean step(long iterations) {
+            boolean wasImploding = isImploding();
+            boolean moved = super.step(wasImploding ? ++implosionTicks : iterations);
+            if (wasImploding && !isImploding()) {
+                start((ship.paintedColumn() + cells.columns() / 2) % cells.columns(), paintedRow());
+            } else if (moved) {
+                (wasImploding ? BLOP : MARCH).playNext(sound);
+            }
+            return moved;
+        }
+    }
+
+    /** A bullet of the ship: a stick that flies almost straight, faster than the ship. */
+    static final class Bullet extends Model {
+        /** All the bullets share the sprite, so firing does not build it again. */
+        private static final Sprite STICK = SpriteBuilder.bullet(SCALE);
+
+        /** A bullet that leaves forwards from the nose of a ship. */
+        Bullet(Ship ship) {
+            super(ship.cells, new Sprite[] {STICK},
+                    new int[][] {{0, 0}},
+                    1, 3,    // three cells on every tick
+                    1);
+            setDegreesPerTurn(2);    // few, so that it goes almost straight
+            face(ship.direction());
+            // It starts where the ship ends. Near an edge that may be past it, and so on the other
+            // side of the world.
+            int distance = ship.radius() + radius();
+            place(Math.floorMod(ship.columnAhead(distance), cells.columns()),
+                    Math.floorMod(ship.rowAhead(distance), cells.rows()));
+        }
+
+        /** The sound of the shot, with the values of the Asteroids arcade machine. */
+        static void playShot(Sound sound) {
+            sound.slide(Instrument.LASER, 820, 110, 280);
+        }
     }
 }
