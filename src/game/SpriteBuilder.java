@@ -17,6 +17,11 @@ final class SpriteBuilder {
     private static final int SOLID = 255;
     /** Points per side of a cell on the canvas where drawings are turned: 4 by 4 in each cell. */
     private static final int SAMPLES = 4;
+    /** Colour of each invader, in the order of {@link Drawings#INVADERS}. */
+    private static final Palette[] INVADER_COLORS = {
+            Palette.YELLOW, Palette.ORANGE, Palette.MAGENTA,
+            Palette.LIGHTSKYBLUE, Palette.LIME, Palette.RED
+    };
 
     /**
      * The hull of the ship: one white frame, turned to every direction.
@@ -46,16 +51,17 @@ final class SpriteBuilder {
     }
 
     /**
-     * An invader: two yellow frames, the same whichever way it faces.
+     * An invader: two frames in its colour, the same whichever way it faces.
      *
      * @param kind  which invader, from 0, the top row; see {@link Drawings#INVADERS}
      * @param scale cells of a bitmap per cell of the drawing
      */
     static Sprite invader(int kind, int scale) {
         String[][] frames = Drawings.INVADERS[kind];
+        Palette color = INVADER_COLORS[kind];
         return spriteOf(
                 new int[][][] {cellsOf(frames[0]), cellsOf(frames[1])},
-                new Palette[] {Palette.YELLOW, Palette.YELLOW},
+                new Palette[] {color, color},
                 1,
                 scale);
     }
@@ -74,18 +80,30 @@ final class SpriteBuilder {
     }
 
     /**
-     * An implosion, an explosion backwards: three frames that shrink to nothing, yellow
-     * like the invaders.
+     * The explosion of an invader, in the colour of the invader it belongs to.
      *
+     * @param kind  which invader's colour, from 0, the top row; see {@link Drawings#INVADERS}
      * @param scale cells of a bitmap per cell of the drawing
      */
-    static Sprite implosion(int scale) {
-        String[][] frames = Drawings.IMPLOSION;
-        return spriteOf(
-                new int[][][] {cellsOf(frames[0]), cellsOf(frames[1]), cellsOf(frames[2])},
-                new Palette[] {Palette.YELLOW, Palette.YELLOW, Palette.YELLOW},
-                1,
-                scale);
+    static Sprite explosion(int kind, int scale) {
+        return explosion(INVADER_COLORS[kind], scale);
+    }
+
+    /**
+     * An explosion: all the frames of {@link Drawings#EXPLOSION}, in the colour given.
+     *
+     * @param color colour of every frame
+     * @param scale cells of a bitmap per cell of the drawing
+     */
+    static Sprite explosion(Palette color, int scale) {
+        int count = Drawings.EXPLOSION.length;
+        int[][][] frames = new int[count][][];
+        Palette[] colors = new Palette[count];
+        for (int i = 0; i < count; i++) {
+            frames[i] = cellsOf(Drawings.EXPLOSION[i]);
+            colors[i] = color;
+        }
+        return spriteOf(frames, colors, 1, scale);
     }
 
     /**

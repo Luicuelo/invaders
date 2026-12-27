@@ -19,17 +19,28 @@ import game.Sound.Tune;
  * bitmap and the relative position of every sprite. The turned positions of the eight directions
  * are worked out once, when the model is built, so painting never repeats the trigonometry.
  *
- * <p>The things of the game are at the end of the file: {@link Ship}, {@link Invader} and
- * {@link Bullet}. Each one extends this class and names its sprites with an enum of its own, in
- * the order in which it gives them to the constructor. The methods about one sprite take a value of
- * that enum.
+ * <p>The things of the game are at the end of the file: {@link Ship}, {@link Invader} with its
+ * classes {@link Invader1} to {@link Invader6}, and {@link Bullet}. Each one extends this class
+ * and names its sprites with an enum of its own, in the order in which it gives them to the
+ * constructor. The methods about one sprite take a value of that enum.
  */
 class Model {
     /**
      * Cells of a bitmap per cell of a drawing: one leaves every sprite at the size of its own
      * text drawing, two doubles them all, each in proportion to its drawing.
      */
-    static final int SCALE = 2;
+    static final int SCALE = 1;
+
+    /**
+     * A state of a model. Each model has an enum with its own.
+     */
+    interface State {
+        /** Ticks it lasts, 0 for ever. */
+        int duration();
+
+        /** The state the model goes into when this one lasts out. */
+        State nextState();
+    }
 
     /** The world where the model lives: it moves over it, collides in it and is painted on it. */
     final CellGrid cells;
@@ -75,6 +86,12 @@ class Model {
     /** Which models to look for, and what to do with each one that is touched. */
     private record CollisionRule(List<? extends Model> others, Consumer<Model> action) { }
 
+    /** The state it is in now, and the iteration it went into it. */
+    private State state;
+    private long stateStart;
+    /** The iteration of the last step: the time the states are measured by. */
+    private long now;
+
     /**
      * @param cells        the world where it lives
      * @param sprites      sprites of the model
@@ -102,6 +119,40 @@ class Model {
         targetTicksPerMove = ticksPerMove;
         this.cellsPerMove = cellsPerMove;
         this.inertia = inertia;
+    }
+
+    /**
+     * Changes the state of the model: it leaves the one it is in, enters the new one, and the
+     * time of the new one starts at the iteration of the last step.
+     */
+    void setState(State next) {
+        if (state == next) {
+            return;
+        }
+        if (state != null) {
+            exit(state);
+        }
+        state = next;
+        stateStart = now;
+        enter(next);
+    }
+
+    /** What the model does on entering a state: the parts it shows, its speed, its sounds. */
+    void enter(State state) {
+    }
+
+    /** What the model does on leaving a state. */
+    void exit(State state) {
+    }
+
+    /** The state the model is in now. */
+    State state() {
+        return state;
+    }
+
+    /** Ticks since the model went into its state. */
+    long stateTicks() {
+        return now - stateStart;
     }
 
     /** The relative positions turned to each of the eight directions, north first. */
@@ -146,13 +197,19 @@ class Model {
      * is time for it. At the end it looks for collisions, even if it has not moved: the others may
      * have come to it.
      *
-     * <p>The speed only changes at a move. When the model slows down its lead loses one cell, and
-     * the one that the anchor advances makes up for it: the picture never goes backwards.
+     * <p>At the start it checks the time of its state: if the state lasts and its ticks are over,
+     * it goes into the next one. The speed only changes at a move.
+     * When the model slows down its lead loses one cell, and the one that the anchor advances
+     * makes up for it: the picture never goes backwards.
      *
      * @param iterations ticks taken so far
      * @return whether the model has moved
      */
     boolean step(long iterations) {
+        now = iterations;
+        if (state != null && state.duration() > 0 && stateTicks() >= state.duration()) {
+            setState(state.nextState());
+        }
         if (iterations % inertia == 0) {
             turn();
             speedChangeDue = true;
@@ -160,12 +217,12 @@ class Model {
         boolean moves = iterations % ticksPerMove == 0;
         if (moves) {
             move();
-            animate();
             if (speedChangeDue) {
                 ticksPerMove += Integer.signum(targetTicksPerMove - ticksPerMove);
                 speedChangeDue = false;
             }
         }
+        animate(moves);
         checkCollisions();
         return moves;
     }
@@ -298,7 +355,10 @@ class Model {
         once[part.ordinal()] = false;
     }
 
-    /** Shows one sprite from its first frame to its last one, and then hides it. */
+    /**
+     * Shows one sprite from its first frame to its last one, over the duration of the state. So it
+     * is only for states that have one, and the next state has to hide it.
+     */
     void playOnce(Enum<?> part) {
         shown[part.ordinal()] = true;
         once[part.ordinal()] = true;
@@ -315,17 +375,17 @@ class Model {
     }
 
     /**
-     * Moves every sprite to its next frame. After the last one it goes back to the first, or
-     * hides if it is played only once.
+     * Chooses the frame of every sprite. One that is played once spreads its frames evenly over the
+     * duration of the state; the others go to the next frame each time the model moves, and after
+     * the last one go back to the first.
      */
-    private void animate() {
+    private void animate(boolean moves) {
         for (int i = 0; i < sprites.length; i++) {
-            currentFrames[i]++;
-            if (currentFrames[i] == sprites[i].frameCount()) {
-                currentFrames[i] = 0;
-                if (once[i]) {
-                    shown[i] = false;
-                }
+            int frames = sprites[i].frameCount();
+            if (once[i]) {
+                currentFrames[i] = (int) (stateTicks() * frames / state.duration());
+            } else if (moves) {
+                currentFrames[i] = (currentFrames[i] + 1) % frames;
             }
         }
     }
@@ -500,86 +560,149 @@ class Model {
     }
 
     /**
-     * The ship of the player: a hull and, while it thrusts, the flame behind it. It carries a few
-     * bullets, and gets back the ones it fires little by little.
+     * The ship of the player: a hull and, while it thrusts, the flame behind it. It carries five
+     * bullets, always the same ones: each comes back to it some time after being fired. When it is
+     * hit, it explodes like an invader, and when the explosion ends it comes back to where it
+     * started.
      */
     static final class Ship extends Model {
         /** The sprites of the ship, in the order the constructor gives them. */
-        private enum Part { HULL, FLAME }
+        private enum Part { HULL, FLAME, EXPLOSION }
+
+        /** The states of the ship: at rest, with the thruster on, or exploding. */
+        enum State implements Model.State {
+            NORMAL(0), THRUSTING(0),
+            EXPLODING(Drawings.EXPLOSION.length * 10);    // ten ticks each frame
+
+            private final int ticks;
+
+            State(int ticks) {
+                this.ticks = ticks;
+            }
+
+            @Override
+            public int duration() {
+                return ticks;
+            }
+
+            @Override
+            public State nextState() {
+                return NORMAL;
+            }
+        }
 
         /** Ticks between one move and the next with the thruster off. */
         private static final int TICKS_PER_MOVE = 5;
-        /** Bullets it can carry. */
-        private static final int MAX_AMMO = 5;
 
-        /** Bullets left to fire. */
-        private int ammo = MAX_AMMO;
+        /** Its bullets, whatever each one is doing. */
+        final List<Bullet> bullets = new ArrayList<>();
         /** First tick when it can fire again. */
         private long nextShotTick;
         private final Sound sound;
 
         Ship(CellGrid cells, Sound sound) {
-            super(cells, new Sprite[] {SpriteBuilder.hull(SCALE), SpriteBuilder.flame(SCALE)},
-                    new int[][] {{0, 0}, {0, 13 * SCALE}},    // the flame hangs one hull below
+            super(cells, new Sprite[] {SpriteBuilder.hull(SCALE), SpriteBuilder.flame(SCALE),
+                            SpriteBuilder.explosion(Palette.WHITE, SCALE)},
+                    new int[][] {{0, 0}, {0, 13 * SCALE}, {0, 0}},    // the flame hangs one hull below
                     TICKS_PER_MOVE, 1,
                     6);    // inertia: with more ticks between turns, it feels heavier
             this.sound = sound;
             setSolid(Part.FLAME, false);
+            setSolid(Part.EXPLOSION, false);
             face(Direction.E);
+            place(0, cells.rows() - 1 - radius());    // the bottom row of the screen
+            setState(State.NORMAL);
+            for (int i = 0; i < 5; i++) {
+                bullets.add(new Bullet(this));
+            }
+        }
+
+        /** What the ship shows, how it goes and what it sounds on entering each state. */
+        @Override
+        void enter(Model.State next) {
+            if (!(next instanceof State state)) {
+                return;
+            }
+            switch (state) {
+                case NORMAL -> {
+                    show(Part.HULL, true);
+                    show(Part.FLAME, false);
+                    show(Part.EXPLOSION, false);
+                    setCellsPerMove(1);
+                    setTargetTicksPerMove(TICKS_PER_MOVE);
+                }
+                case THRUSTING -> {
+                    show(Part.HULL, true);
+                    show(Part.FLAME, true);
+                    show(Part.EXPLOSION, false);
+                    setCellsPerMove(1);
+                    setTargetTicksPerMove(1);
+                }
+                case EXPLODING -> {
+                    show(Part.HULL, false);
+                    show(Part.FLAME, false);
+                    setCellsPerMove(0);
+                    setTargetTicksPerMove(TICKS_PER_MOVE);
+                    playOnce(Part.EXPLOSION);
+                    sound.play(Instrument.EXPLOSION, 600, 750);    // a low noise that dies away
+                }
+            }
+        }
+
+        /** On leaving the thruster its hiss stops; on leaving the explosion the ship goes home. */
+        @Override
+        void exit(Model.State left) {
+            if (left == State.THRUSTING) {
+                sound.stop(Instrument.ENGINE);
+            } else if (left == State.EXPLODING) {
+                place(0, cells.rows() - 1 - radius());
+            }
         }
 
         @Override
         boolean step(long iterations) {
-            if (iterations % 60 == 0) {    // one bullet back every second
-                ammo = Math.min(MAX_AMMO, ammo + 1);
+            if (state() == State.THRUSTING) {
+                sound.start(Instrument.ENGINE, 1500);    // on every tick: a pause silences it
             }
-            playEngine();
             return super.step(iterations);
         }
 
-        /** Whether it has bullets and enough time has passed since the last shot. */
+        /** Whether it has a bullet ready and enough time has passed since the last shot. */
         boolean canFire(long iterations) {
-            return ammo > 0 && iterations >= nextShotTick;
+            return state() != State.EXPLODING && ammo() > 0 && iterations >= nextShotTick;
         }
 
-        /** Spends a bullet, which leaves from the nose. */
+        /** Fires one of the bullets that are ready. */
         Bullet fire(long iterations) {
-            ammo--;
             nextShotTick = iterations + 10;    // at most six a second
-            Bullet.playShot(sound);
-            return new Bullet(this);
+            Bullet bullet = readyBullets().get(0);
+            bullet.setState(Bullet.State.FLYING);
+            return bullet;
         }
 
+        /** Bullets left to fire. */
         int ammo() {
-            return ammo;
+            return readyBullets().size();
         }
 
-        /** Turns the thruster on or off: the ship shows its flame and speeds up little by little. */
+        private List<Bullet> readyBullets() {
+            return bullets.stream().filter(bullet -> bullet.state() == Bullet.State.READY).toList();
+        }
+
+        /** Turns the thruster on or off, unless the ship is exploding. */
         void thrust(boolean on) {
-            show(Part.FLAME, on);
-            setTargetTicksPerMove(on ? 1 : TICKS_PER_MOVE);
-        }
-
-        /**
-         * The hiss of the thruster while the flame is seen. It is called on every tick, so
-         * releasing the key, a pause or a reset put it right without extra events.
-         */
-        private void playEngine() {
-            if (isShown(Part.FLAME)) {
-                sound.start(Instrument.ENGINE, 1500);
-            } else {
-                sound.stop(Instrument.ENGINE);
+            if (state() != State.EXPLODING) {
+                setState(on ? State.THRUSTING : State.NORMAL);
             }
-        }
-
-        /** It has run into something: a low noise that dies away. */
-        void explode() {
-            sound.play(Instrument.EXPLOSION, 600, 750);
         }
     }
 
-    /** An invader: it walks to the right and, when it is hit, it implodes. */
-    static final class Invader extends Model {
+    /**
+     * A marching invader: it walks in the direction all invaders share and turns them around at
+     * the edge, and when it is hit, it explodes and then is gone for good. Each
+     * class of invader extends this one with its own sprite and colour.
+     */
+    static class Invader extends Model {
         /**
          * The march, one note per step, common to all the invaders. The notes are those of the 1978
          * arcade machine, which was a little out of tune, put in tune and one octave lower. Each one
@@ -587,100 +710,275 @@ class Model {
          */
         static final Tune MARCH = new Tune(Instrument.MARCH, 67,
                 Note.D.hz(1), Note.C.hz(1), Note.B.hz(0), Note.A_SHARP.hz(0));
-        /** The sound of the implosion, one falling note per frame. */
-        private static final Tune BLOP = new Tune(Instrument.BLOP, 80,
-                Note.C.hz(5), Note.G.hz(4), Note.C.hz(4));
 
         /** The sprites of the invader, in the order the constructor gives them. */
-        private enum Part { BODY, IMPLOSION }
+        private enum Part { BODY, EXPLOSION }
+
+        /** Ticks that each frame of its explosion is seen, with its note. */
+        private static final int EXPLOSION_FRAME_TICKS = 10;
+
+        /**
+         * The states of an invader: on the march, exploding, and gone, when the explosion ends.
+         */
+        enum State implements Model.State {
+            MARCH(0), EXPLODING(Drawings.EXPLOSION.length * EXPLOSION_FRAME_TICKS), GONE(0);
+
+            private final int ticks;
+
+            State(int ticks) {
+                this.ticks = ticks;
+            }
+
+            @Override
+            public int duration() {
+                return ticks;
+            }
+
+            @Override
+            public State nextState() {
+                return GONE;
+            }
+        }
 
         private static final int CELLS_PER_MOVE = 4 * SCALE;
 
-        /** Ticks since it was hit: the frames of the implosion follow them, so all last the same. */
-        private long implosionTicks;
-        /** The ship, to start again far from it. */
-        private final Ship ship;
+        /**
+         * The directions all invaders go in, one after the other: to the right until one of them
+         * is about to get within a sprite of the edge, then back to the left the same, and again.
+         */
+        private static final Direction[] PATH = {Direction.E, Direction.W};
+
+        /** The direction all invaders walk in now; any of them may change it for all. */
+        private Direction currentDirection;
+        /** The list of all the invaders, the ones it gives the direction to when it turns. */
+        private final List<Invader> invaders;
+        /** Points it gives the player when it is shot down. */
+        final int points;
+        /**
+         * The sound of its explosion, one falling note per frame. Each invader has its own, so that
+         * two exploding at once do not take notes from each other.
+         */
+        private final Tune blop = new Tune(Instrument.BLOP, 80,
+                Note.C.hz(5), Note.G.hz(4), Note.C.hz(4));
         private final Sound sound;
 
-        /**
-         * @param kind which invader, from the top row of the formation to the bottom one; see
-         *             {@link Drawings#INVADERS}
-         * @param ship the ship that hunts it
-         */
-        Invader(CellGrid cells, int kind, Ship ship, Sound sound) {
-            super(cells, new Sprite[] {SpriteBuilder.invader(kind, SCALE), SpriteBuilder.implosion(SCALE)},
+        Invader(CellGrid cells, Sprite body, Sprite explosion, Sound sound, List<Invader> invaders,
+                int points) {
+            super(cells, new Sprite[] {body, explosion},
                     new int[][] {{0, 0}, {0, 0}},
                     10, CELLS_PER_MOVE,    // one move every ten ticks
                     1);
-            this.ship = ship;
             this.sound = sound;
-            setSolid(Part.IMPLOSION, false);
-            face(Direction.E);
+            this.invaders = invaders;
+            this.points = points;
+            setSolid(Part.EXPLOSION, false);
+            setDirection(PATH[0]);
+            setState(State.MARCH);
         }
 
-        /** Appears in a cell, whole and walking. */
-        void start(int column, int row) {
-            place(column, row);
-            show(Part.BODY, true);
-            show(Part.IMPLOSION, false);
-            setCellsPerMove(CELLS_PER_MOVE);
+        /** What the invader shows and how it goes on entering each state. */
+        @Override
+        void enter(Model.State next) {
+            if (!(next instanceof State state)) {
+                return;
+            }
+            switch (state) {
+                case GONE -> {
+                    show(Part.BODY, false);
+                    show(Part.EXPLOSION, false);
+                }
+                case MARCH -> {
+                    show(Part.BODY, true);
+                    show(Part.EXPLOSION, false);
+                    setCellsPerMove(CELLS_PER_MOVE);
+                }
+                case EXPLODING -> {
+                    show(Part.BODY, false);
+                    setCellsPerMove(0);
+                    playOnce(Part.EXPLOSION);
+                }
+            }
         }
 
-        /** Stops and, instead of its body, shows the implosion. */
-        void implode() {
-            implosionTicks = 0;
-            setCellsPerMove(0);
-            show(Part.BODY, false);
-            playOnce(Part.IMPLOSION);
-            BLOP.rewind();
-            BLOP.playNext(sound);
-        }
-
-        /** Whether the implosion is still being seen. */
-        boolean isImploding() {
-            return isShown(Part.IMPLOSION);
+        /** Sets the direction all invaders walk in: this one turns at once and so do the others. */
+        void setDirection(Direction direction) {
+            currentDirection = direction;
+            face(direction);
         }
 
         /**
-         * Every step sounds, walking or imploding. When the implosion has ended, the invader starts
-         * again half a world away from the ship, so that they do not crash at once.
+         * One tick, according to its state: on the march it looks at the edge before walking, and
+         * while it explodes it plays a note with each new frame.
+         *
+         * @return whether it has walked on this tick, which is when its step of the march sounds
          */
         @Override
         boolean step(long iterations) {
-            boolean wasImploding = isImploding();
-            boolean moved = super.step(wasImploding ? ++implosionTicks : iterations);
-            if (wasImploding && !isImploding()) {
-                start((ship.paintedColumn() + cells.columns() / 2) % cells.columns(), paintedRow());
-            } else if (moved) {
-                (wasImploding ? BLOP : MARCH).playNext(sound);
+            boolean marching = state() == State.MARCH;
+            if (marching) {
+                turnAtEdge();
             }
-            return moved;
+            boolean moved = super.step(iterations);
+            // From tick 1: it may be hit after its own step, and then it never sees its tick 0.
+            if (state() == State.EXPLODING && stateTicks() % EXPLOSION_FRAME_TICKS == 1) {
+                blop.playNext(sound);
+            }
+            return marching && moved;
+        }
+
+        /**
+         * If moving on would leave the invader within one sprite of the edge, it turns around and
+         * orders every invader to do the same. The order comes before anybody moves on that tick,
+         * so all of them turn together.
+         */
+        private void turnAtEdge() {
+            int margin = 2 * radius();
+            double here = ((Model) this).column;
+            boolean blocked = switch (currentDirection) {
+                case E -> here + CELLS_PER_MOVE > cells.columns() - margin;
+                case W -> here - CELLS_PER_MOVE < margin;
+                default -> false;
+            };
+            if (!blocked) {
+                return;
+            }
+            Direction turned = currentDirection == PATH[0] ? PATH[1] : PATH[0];
+            for (Invader invader : invaders) {
+                invader.setDirection(turned);
+            }
         }
     }
 
-    /** A bullet of the ship: a stick that flies almost straight, faster than the ship. */
-    static final class Bullet extends Model {
-        /** All the bullets share the sprite, so firing does not build it again. */
-        private static final Sprite STICK = SpriteBuilder.bullet(SCALE);
+    /** The horned invader, in yellow. */
+    static final class Invader1 extends Invader {
+        Invader1(CellGrid cells, Sound sound, List<Invader> invaders) {
+            super(cells, SpriteBuilder.invader(0, SCALE), SpriteBuilder.explosion(0, SCALE), sound, invaders,
+                    10);
+        }
+    }
 
-        /** A bullet that leaves forwards from the nose of a ship. */
+    /** The long-armed invader, in orange. */
+    static final class Invader2 extends Invader {
+        Invader2(CellGrid cells, Sound sound, List<Invader> invaders) {
+            super(cells, SpriteBuilder.invader(1, SCALE), SpriteBuilder.explosion(1, SCALE), sound, invaders,
+                    10);
+        }
+    }
+
+    /** The dancing invader, in magenta. */
+    static final class Invader3 extends Invader {
+        Invader3(CellGrid cells, Sound sound, List<Invader> invaders) {
+            super(cells, SpriteBuilder.invader(2, SCALE), SpriteBuilder.explosion(2, SCALE), sound, invaders,
+                    10);
+        }
+    }
+
+    /** The crab invader, in light sky blue. */
+    static final class Invader4 extends Invader {
+        Invader4(CellGrid cells, Sound sound, List<Invader> invaders) {
+            super(cells, SpriteBuilder.invader(3, SCALE), SpriteBuilder.explosion(3, SCALE), sound, invaders,
+                    10);
+        }
+    }
+
+    /** The one-eyed walker invader, in lime. */
+    static final class Invader5 extends Invader {
+        Invader5(CellGrid cells, Sound sound, List<Invader> invaders) {
+            super(cells, SpriteBuilder.invader(4, SCALE), SpriteBuilder.explosion(4, SCALE), sound, invaders,
+                    10);
+        }
+    }
+
+    /** The runner invader, in red. */
+    static final class Invader6 extends Invader {
+        Invader6(CellGrid cells, Sound sound, List<Invader> invaders) {
+            super(cells, SpriteBuilder.invader(5, SCALE), SpriteBuilder.explosion(5, SCALE), sound, invaders,
+                    10);
+        }
+    }
+
+    /**
+     * A bullet of the ship: a stick that flies almost straight, faster than the ship. It is never
+     * destroyed: when it hits something or leaves the world it reloads, and it can be fired again.
+     */
+    static final class Bullet extends Model {
+        /** The only sprite of the bullet. */
+        private enum Part { STICK }
+
+        /** The states of a bullet: waiting in the ship, in flight, or reloading for a second. */
+        enum State implements Model.State {
+            READY(0), FLYING(0), RELOADING(60);
+
+            private final int ticks;
+
+            State(int ticks) {
+                this.ticks = ticks;
+            }
+
+            @Override
+            public int duration() {
+                return ticks;
+            }
+
+            @Override
+            public State nextState() {
+                return READY;
+            }
+        }
+
+        /** The ship that fires it. */
+        private final Ship ship;
+
         Bullet(Ship ship) {
-            super(ship.cells, new Sprite[] {STICK},
+            super(ship.cells, new Sprite[] {SpriteBuilder.bullet(SCALE)},
                     new int[][] {{0, 0}},
-                    1, 3,    // three cells on every tick
+                    1, 0,    // it moves on every tick, but only once it is fired
                     1);
+            this.ship = ship;
             setDegreesPerTurn(2);    // few, so that it goes almost straight
+            setState(State.READY);
+        }
+
+        /** Only in flight is it seen, and only what is seen collides. */
+        @Override
+        void enter(Model.State next) {
+            if (!(next instanceof State state)) {
+                return;
+            }
+            switch (state) {
+                case READY, RELOADING -> {
+                    show(Part.STICK, false);
+                    setCellsPerMove(0);
+                }
+                case FLYING -> {
+                    show(Part.STICK, true);
+                    setCellsPerMove(3);
+                    leaveFromNose();
+                    // The values of the shot of the Asteroids arcade machine.
+                    ship.sound.slide(Instrument.LASER, 820, 110, 280);
+                }
+            }
+        }
+
+        /**
+         * It starts where the ship ends, going forwards. Near an edge that may be past it, and so on
+         * the other side of the world.
+         */
+        private void leaveFromNose() {
             face(ship.direction());
-            // It starts where the ship ends. Near an edge that may be past it, and so on the other
-            // side of the world.
             int distance = ship.radius() + radius();
             place(Math.floorMod(ship.columnAhead(distance), cells.columns()),
                     Math.floorMod(ship.rowAhead(distance), cells.rows()));
         }
 
-        /** The sound of the shot, with the values of the Asteroids arcade machine. */
-        static void playShot(Sound sound) {
-            sound.slide(Instrument.LASER, 820, 110, 280);
+        /** A bullet that leaves the world reloads. */
+        @Override
+        boolean step(long iterations) {
+            boolean moved = super.step(iterations);
+            if (hasCrossedEdge()) {
+                setState(State.RELOADING);
+            }
+            return moved;
         }
     }
 }

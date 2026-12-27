@@ -230,7 +230,7 @@ final class Drawings {
      * What is left of an invader when it is hit: eight rays that shrink towards the centre, long,
      * then short, and a bubble at the end. As big as an invader, with dots of two by two cells.
      */
-    static final String[][] IMPLOSION = {{
+    static final String[][] EXPLOSION = {{
             "        ##        ",
             "        ##        ",
             "  ##    ##    ##  ",

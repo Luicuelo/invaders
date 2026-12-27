@@ -9,20 +9,29 @@ import javafx.scene.input.KeyCode;
 
 import game.Model.Bullet;
 import game.Model.Invader;
+import game.Model.Invader1;
+import game.Model.Invader2;
+import game.Model.Invader3;
+import game.Model.Invader4;
+import game.Model.Invader5;
+import game.Model.Invader6;
 import game.Model.Ship;
 
 /**
- * The rules of the game, to be replaced when building another one: a ship hunts an invader that
- * walks to the right for ever. What the player does becomes what the ship and its bullets want, and
- * here it is decided what happens when things touch, with the points and the lives. How each thing
- * looks, moves and sounds is in its own class: {@link Ship}, {@link Invader} and {@link Bullet}.
- * W or UP thrusts, the mouse steers, and its button or SPACE fires.
+ * The rules of the game, to be replaced when building another one: a ship hunts rows of invaders,
+ * five of each class, a class to a row, one row below another, and they all march together along
+ * their path. What the player does becomes what the ship and its bullets want, and here it is
+ * decided what happens when things touch, with the points and the lives. How each thing looks,
+ * moves and sounds is in its own class: {@link Ship}, {@link Invader} with its classes and
+ * {@link Bullet}. W or UP thrusts, the mouse steers, and its button or SPACE fires.
  */
 final class Simulation {
+    /** Invaders in each row; each class has its own row. */
+    private static final int INVADERS_PER_ROW = 5;
+
     private final Ship ship;
-    private final Invader invader;
-    /** The bullets in flight. */
-    private final List<Bullet> bullets = new ArrayList<>();
+    /** Every invader, row after row, from the top one to the bottom one. */
+    private final List<Invader> invaders = new ArrayList<>();
     private final Scoreboard scoreboard;
     private int points;
     private int lives = 3;
@@ -41,21 +50,49 @@ final class Simulation {
         Invader.MARCH.rewind();
         scoreboard = new Scoreboard(cells);
         ship = new Ship(cells, sound);
-        ship.place(0, cells.rows() / 2);
-        invader = new Invader(cells, 0, ship, sound);
-        invader.start(0, cells.rows() / 6);
+        placeInvaders(cells);
         // The ship runs into an invader: both explode, and it costs a life.
-        ship.onCollision(List.of(invader), hit -> {
+        ship.onCollision(invaders, hit -> {
             lives--;
-            ship.explode();
-            ((Invader) hit).implode();
+            ship.setState(Ship.State.EXPLODING);
+            ((Invader) hit).setState(Invader.State.EXPLODING);
         });
-        // A bullet reaches the invader: both disappear, and it gives points.
-        invader.onCollision(bullets, hit -> {
-            points += 10;
-            bullets.remove(hit);
-            invader.implode();
-        });
+        // A bullet reaches an invader: both disappear, and it gives points.
+        for (Invader invader : invaders) {
+            invader.onCollision(ship.bullets, hit -> {
+                points += invader.points;
+                ((Bullet) hit).setState(Bullet.State.RELOADING);
+                invader.setState(Invader.State.EXPLODING);
+            });
+        }
+    }
+
+    /** A row of invaders of each class, one row below another, with half an invader between them. */
+    private void placeInvaders(CellGrid cells) {
+        int rows = Drawings.INVADERS.length;
+        int left = cells.columns() / (INVADERS_PER_ROW + 1);
+        int top = cells.rows() / (rows + 1);
+        for (int row = 0; row < rows; row++) {
+            for (int i = 0; i < INVADERS_PER_ROW; i++) {
+                Invader invader = newInvader(row, cells, sound, invaders);
+                int spacing = 3 * invader.radius();    // its width and half of it
+                invader.place(left + i * spacing, top + row * spacing);
+                invaders.add(invader);
+            }
+        }
+    }
+
+    /** The invader of one class, from the top row to the bottom one; see {@link Drawings#INVADERS}. */
+    private static Invader newInvader(int kind, CellGrid cells, Sound sound, List<Invader> invaders) {
+        return switch (kind) {
+            case 0 -> new Invader1(cells, sound, invaders);
+            case 1 -> new Invader2(cells, sound, invaders);
+            case 2 -> new Invader3(cells, sound, invaders);
+            case 3 -> new Invader4(cells, sound, invaders);
+            case 4 -> new Invader5(cells, sound, invaders);
+            case 5 -> new Invader6(cells, sound, invaders);
+            default -> throw new IllegalArgumentException("There is no invader of class " + kind);
+        };
     }
 
     void step(long iterations) {
@@ -64,20 +101,26 @@ final class Simulation {
             return;
         }
         steer();
-        // Each one moves after those it looks for: the invader looks for bullets, and the ship for
-        // the invader. So it finds them where they are going to be painted.
-        for (Bullet bullet : bullets) {
+        // Each one moves after those it looks for: the invaders look for bullets, and the ship for
+        // the invaders. So it finds them where they are going to be painted.
+        for (Bullet bullet : ship.bullets) {
             bullet.step(iterations);
         }
-        bullets.removeIf(Model::hasCrossedEdge);
-        invader.step(iterations);
+        boolean marched = false;
+        for (Invader invader : invaders) {
+            marched |= invader.step(iterations);
+        }
+        invaders.removeIf(invader -> invader.state() == Invader.State.GONE);    // their explosion ended
+        if (marched) {
+            Invader.MARCH.playNext(sound);    // they move together, so the march sounds once
+        }
         ship.step(iterations);
         fire(iterations);
     }
 
-    /** The game ends with the last life, once the implosion has been seen. */
+    /** The game ends with the last life, once the explosion of the ship has been seen. */
     private boolean isOver() {
-        return lives == 0 && !invader.isImploding();
+        return lives == 0 && ship.state() != Ship.State.EXPLODING;
     }
 
     /**
@@ -88,7 +131,7 @@ final class Simulation {
         ship.thrust(thrusting());
         if (mouseKnown) {
             ship.aimAt(mouseColumn, mouseRow);
-            for (Bullet bullet : bullets) {
+            for (Bullet bullet : ship.bullets) {
                 bullet.aimAlong(mouseColumn, mouseRow);
             }
         }
@@ -101,7 +144,6 @@ final class Simulation {
             if (mouseKnown) {
                 bullet.faceAlong(mouseColumn, mouseRow);
             }
-            bullets.add(bullet);
         }
     }
 
@@ -139,8 +181,10 @@ final class Simulation {
 
     /** Paints the models, and the scoreboard on top, over the background the grid has just painted. */
     void paint() {
-        invader.paint();
-        for (Bullet bullet : bullets) {
+        for (Invader invader : invaders) {
+            invader.paint();
+        }
+        for (Bullet bullet : ship.bullets) {
             bullet.paint();
         }
         ship.paint();
