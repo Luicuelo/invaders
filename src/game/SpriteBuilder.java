@@ -79,6 +79,49 @@ final class SpriteBuilder {
     }
 
     /**
+     * An implosion, an explosion backwards: three frames that shrink to nothing, yellow
+     * like the invaders.
+     *
+     * @param scale cells of a bitmap per cell of the drawing
+     */
+    static Sprite implosion(int scale) {
+        String[][] frames = Drawings.IMPLOSION;
+        return spriteOf(
+                new int[][][] {cellsOf(frames[0]), cellsOf(frames[1]), cellsOf(frames[2])},
+                new Palette[] {Palette.YELLOW, Palette.YELLOW, Palette.YELLOW},
+                1,
+                scale);
+    }
+
+    /**
+     * The bullet of the ship: one white frame, turned to every direction.
+     *
+     * @param scale cells of a bitmap per cell of the drawing
+     */
+    static Sprite bullet(int scale) {
+        return spriteOf(
+                new int[][][] {cellsOf(Drawings.BULLET)},
+                new Palette[] {Palette.WHITE},
+                8,
+                scale);
+    }
+
+    /**
+     * The ten digits, in white. Here the frames are not an animation: the frame is the digit.
+     *
+     * @param scale cells of a bitmap per cell of the drawing
+     */
+    static Sprite digits(int scale) {
+        int[][][] frames = new int[Drawings.DIGITS.length][][];
+        Palette[] colors = new Palette[frames.length];
+        for (int digit = 0; digit < frames.length; digit++) {
+            frames[digit] = cellsOf(Drawings.DIGITS[digit]);
+            colors[digit] = Palette.WHITE;
+        }
+        return spriteOf(frames, colors, 1, scale);
+    }
+
+    /**
      * A sprite with every frame of its animation turned to a number of directions. The bitmaps
      * of a direction are stored together, one per frame and in order. A direction without
      * bitmaps of its own takes those of the previous one clockwise: with four, NE looks like N;

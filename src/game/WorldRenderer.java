@@ -72,6 +72,16 @@ final class WorldRenderer {
         simulation.mouseMoved((int) (x / cellSize), (int) (y / cellSize));
     }
 
+    /** Forwards the press of a mouse button to the model. */
+    void mousePressed() {
+        simulation.mousePressed();
+    }
+
+    /** Forwards the release of a mouse button to the model. */
+    void mouseReleased() {
+        simulation.mouseReleased();
+    }
+
     /** Throws the world away and starts the simulation over from the beginning. */
     void reset() {
         cells = new CellGrid(width, height, cellSize);

@@ -29,6 +29,11 @@ final class GameSound implements Sound {
     }
 
     @Override
+    public void slide(Instrument instrument, double fromHz, double toHz, int durationMs) {
+        synth.slide(instrument, fromHz, toHz, durationMs);
+    }
+
+    @Override
     public void start(Instrument instrument, double hz) {
         synth.start(instrument, hz);
     }

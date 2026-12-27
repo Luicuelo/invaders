@@ -4,8 +4,12 @@ A minimal framework for simple 2D games in JavaFX: a closed world of cells
 painted onto a canvas, sprites and images stamped over it, and sound effects
 from audio files or synthesized on the fly.
 
-Out of the box it shows a small ship model walking across the world, with
-`Start` / `Pause` / `Iteration` / `Reset` controls. Everything else — the
+Out of the box it shows a small ship that hunts an invader, with
+`Start` / `Pause` / `Iteration` / `Reset` controls. The ship follows the mouse,
+`W` or the up arrow thrusts, and a mouse button or the space bar fires a bullet
+that goes through the mouse and on to the edge of the world. There are five bullets,
+and one comes back every second. Each invader shot down gives ten points; crashing
+into it costs one of the three lives. Everything else — the
 simulation, the sprites, the sounds — is meant to be replaced when you build
 your own game.
 
@@ -39,6 +43,7 @@ All painting happens inside `CellGrid`; nothing is drawn on the canvas directly.
 | `WorldRenderer` | Flushes the framebuffer to the canvas; drawing helpers |
 | `CellGrid` | Background layer, framebuffer, sprite and image stamps, toroidal wrap |
 | `Simulation` | Replaceable game model: `step()`, `paint()` |
+| `Scoreboard` | Points, lives and bullets left, stamped over the world with sprites |
 | `Model` | A model of the world: n sprites, a relative position per sprite, an anchor, a direction, a speed and the current frame of each sprite; `step()` moves it when it is its turn, `paint()` paints it and `collisions()` tells which others it touches |
 | `Sprite` | A picture of one or more frames (stills of its animation), stored as bitmaps: one per frame and direction, and a colour per frame. It never changes, so several models can share it |
 | `Drawings` | The game's pictures as text: `#` is the contour and the other marks are fills with their intensity (`*` 75%, `X` 50%, `x` 25%, `.` 15%) |
@@ -147,7 +152,8 @@ src/
         Game.java          JavaFX application: window, toolbar, animation loop
         WorldRenderer.java frame upload and drawing helpers
         CellGrid.java      background, framebuffer, stamps, toroidal wrap
-        Simulation.java    replaceable game model (a ship walking across the world)
+        Simulation.java    replaceable game model (a ship that hunts an invader)
+        Scoreboard.java    points, lives and bullets left
         Model.java         a model: sprites, relative positions, anchor, direction, speed
         Sprite.java        frames, bitmaps per direction, colour per frame
         Drawings.java      the game's pictures, drawn as text
@@ -175,20 +181,24 @@ build/                     compiled classes and resources (generated, not versio
   directions: 8, 4, or 1 for a picture that never turns.
 - Compose each visible thing as a `Model`: its sprites, a relative position per
   sprite, the ticks between one move and the next, the cells of each move and its
-  inertia, the ticks it takes to turn one eighth or to change speed. The rules say
-  what the model wants, `aimAt()` for its direction and `setTargetTicksPerMove()`
+  inertia, the ticks between one turn, or change of speed, and the next. The rules say
+  what the model wants, `aimAt()` for its direction, `aimAlong()` to go along
+  a line at any angle and `setTargetTicksPerMove()`
   for its speed, and call `step()` on every tick: the model turns, moves, changes
   frame and changes speed when it is time for it, and answers whether it moved.
   The faster it goes, the further ahead of its anchor it is painted. `place()` sets
   its position at once, `face()` its direction and `show()` its visible sprites.
   `collisions(models, cells)` answers which models of a list it touches: rectangles
-  first, then cell by cell. `setSolid()` leaves a sprite out, such as a flame. `Model.paint()` stamps
+  first, then cell by cell. `setSolid()` leaves a sprite out, such as a flame.
+  `playOnce()` shows a sprite from its first frame to its last and then hides it,
+  as the implosion of the invader does. `Model.paint()` stamps
   every shown sprite in the bitmap of its direction, its relative position
   turned with the model.
 - Load PNGs with `Images.load` and stamp them with `CellGrid.stampImage`;
   derive variants with its other methods (mirrors, rotations, region copies).
 - Play sounds from the rules through the `Sound` field: `play("file.wav")` for an
-  audio file, `play(instrument, hz, ms)` for a note, with `Note` to name it, and `start(instrument, hz)`
+  audio file, `play(instrument, hz, ms)` for a note, with `Note` to name it,
+  `slide(instrument, fromHz, toHz, ms)` for one that changes pitch, and `start(instrument, hz)`
   / `stop(instrument)` for one that lasts. Pass `Sound.SILENT` to run without
   audio.
 - Make a new sound by adding a line to `Sound.Instrument`: a wave and four numbers from

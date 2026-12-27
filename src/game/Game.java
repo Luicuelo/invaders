@@ -57,6 +57,8 @@ public class Game extends Application {
         // The shell only forwards the events; what the mouse means is the model's business.
         canvas.setOnMouseMoved(event -> renderer.mouseMoved(event.getX(), event.getY()));
         canvas.setOnMouseDragged(event -> renderer.mouseMoved(event.getX(), event.getY()));
+        canvas.setOnMousePressed(event -> renderer.mousePressed());
+        canvas.setOnMouseReleased(event -> renderer.mouseReleased());
 
         startButton = new Button("Start");
         pauseButton = new Button("Pause");

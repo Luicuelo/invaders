@@ -23,6 +23,9 @@ interface Sound {
      */
     void play(Instrument instrument, double hz, int durationMs);
 
+    /** Plays one note that slides from one frequency to another and ends by itself: a laser. */
+    void slide(Instrument instrument, double fromHz, double toHz, int durationMs);
+
     /**
      * Starts a note that lasts until {@link #stop}: thrusters, wind, alarms. Calling it again
      * while the note sounds changes nothing, so it can be repeated on every tick.
@@ -50,6 +53,10 @@ interface Sound {
 
         @Override
         public void play(Instrument instrument, double hz, int durationMs) {
+        }
+
+        @Override
+        public void slide(Instrument instrument, double fromHz, double toHz, int durationMs) {
         }
 
         @Override
@@ -103,8 +110,10 @@ interface Sound {
         static final Instrument MARCH = new Instrument(Wave.PULSE, 0, 0, 8, 4);
         /** Explosion: a blow that dies away slowly. */
         static final Instrument EXPLOSION = new Instrument(Wave.NOISE, 0, 9, 0, 9);
-        /** Shot: sharp and short. */
-        static final Instrument LASER = new Instrument(Wave.SAWTOOTH, 0, 6, 0, 0);
+        /** Bubble that bursts backwards: it swells and is cut off at its loudest. */
+        static final Instrument BLOP = new Instrument(Wave.TRIANGLE, 5, 0, 15, 0);
+        /** Laser: hard, it starts loud and dies away. It is played with {@link Sound#slide}. */
+        static final Instrument LASER = new Instrument(Wave.PULSE, 0, 8, 2, 0);
         /** Beep: a clean note, for scores and menus. */
         static final Instrument BEEP = new Instrument(Wave.TRIANGLE, 0, 0, 15, 3);
 
@@ -166,6 +175,11 @@ interface Sound {
         void playNext(Sound sound) {
             sound.play(instrument, notes[next], noteMs);
             next = (next + 1) % notes.length;
+        }
+
+        /** Goes back to the first note. */
+        void rewind() {
+            next = 0;
         }
     }
 }

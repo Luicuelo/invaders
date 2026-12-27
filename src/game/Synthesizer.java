@@ -62,11 +62,17 @@ final class Synthesizer {
     }
 
     /** Plays one note, which ends by itself. */
-    synchronized void play(Instrument instrument, double hz, int durationMs) {
+    void play(Instrument instrument, double hz, int durationMs) {
+        slide(instrument, hz, hz, durationMs);
+    }
+
+    /** Plays one note that slides from one frequency to another and ends by itself. */
+    synchronized void slide(Instrument instrument, double fromHz, double toHz, int durationMs) {
         Voice voice = voiceForNote();
         if (voice != null) {
             int samples = (int) (durationMs * (long) SAMPLES_PER_SECOND / 1000);
-            voice.press(instrument, hz, Math.max(1, samples));
+            voice.press(instrument, fromHz, Math.max(1, samples));
+            voice.slideTo(toHz);
         }
     }
 
@@ -166,23 +172,37 @@ final class Synthesizer {
         private boolean held;
         /** Samples until the key is released by itself; 0 when it is already up. */
         private int samplesLeft;
+        /** Frequency of the note now, and how much it changes with each block of sound. */
+        private double hz;
+        private double hzPerBlock;
 
         Voice(int number) {
             base = number * REGISTERS_PER_VOICE;
         }
 
-        void press(Instrument newInstrument, double hz, int samples) {
+        void press(Instrument newInstrument, double newHz, int samples) {
             release();    // the chip only starts a note when the key goes from up to down
             instrument = newInstrument;
             samplesLeft = samples;
-            // The chip measures the frequency in steps of its clock divided by 2^24.
-            int frequency = (int) Math.min(0xFFFF, Math.round(hz * (1 << 24) / CLOCK_HZ));
-            sid.write(base + FREQUENCY_LOW, frequency & 0xFF);
-            sid.write(base + FREQUENCY_HIGH, frequency >> 8);
+            hzPerBlock = 0;
+            setFrequency(newHz);
             sid.write(base + PULSE_WIDTH_HIGH, SQUARE);
             sid.write(base + ATTACK_DECAY, instrument.attack() << 4 | instrument.decay());
             sid.write(base + SUSTAIN_RELEASE, instrument.sustain() << 4 | instrument.release());
             sid.write(base + CONTROL, waveBit() | KEY_DOWN);
+        }
+
+        /** The frequency will reach this one when the note ends. */
+        void slideTo(double endHz) {
+            hzPerBlock = (endHz - hz) * BLOCK / samplesLeft;
+        }
+
+        private void setFrequency(double newHz) {
+            hz = newHz;
+            // The chip measures the frequency in steps of its clock divided by 2^24.
+            int frequency = (int) Math.min(0xFFFF, Math.round(hz * (1 << 24) / CLOCK_HZ));
+            sid.write(base + FREQUENCY_LOW, frequency & 0xFF);
+            sid.write(base + FREQUENCY_HIGH, frequency >> 8);
         }
 
         /** Lifts the key: the note dies away with the release of its instrument. */
@@ -194,12 +214,14 @@ final class Synthesizer {
             }
         }
 
-        /** A block of sound goes by: the key is lifted when the time of the note is over. */
+        /** A block of sound goes by: the note slides, and the key is lifted when its time is over. */
         void countDown() {
             if (samplesLeft > 0) {
                 samplesLeft -= BLOCK;
                 if (samplesLeft <= 0) {
                     release();
+                } else if (hzPerBlock != 0) {
+                    setFrequency(hz + hzPerBlock);
                 }
             }
         }
