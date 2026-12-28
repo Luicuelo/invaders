@@ -284,6 +284,18 @@ final class Drawings {
             "   #   "
     };
 
+    /** Bullet of an invader, pointing north: a stick as thick as the dots of the invader. */
+    static final String[] INVADER_BULLET = {
+            "   ##   ",
+            "   ##   ",
+            "   ##   ",
+            "   ##   ",
+            "   ##   ",
+            "   ##   ",
+            "   ##   ",
+            "   ##   "
+    };
+
     /** The ten digits, each one at the position of its value. */
     static final String[][] DIGITS = {{
             " ### ",

@@ -2,6 +2,7 @@ package game;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 
 import game.Sound.Instrument;
 import game.Sound.Note;
@@ -9,8 +10,8 @@ import game.Sound.Tune;
 
 /**
  * The things of this game, to be replaced when building another one: {@link Ship}, {@link Invader}
- * with its classes {@link Invader1} to {@link Invader6}, and {@link Bullet}. Each one says how it
- * looks, moves and sounds; what they have in common is in {@link Model}.
+ * with its classes {@link Invader1} to {@link Invader6}, {@link Bullet}, and {@link InvaderBullet}
+ * with a class for each type. Each one says how it looks, moves and sounds; what they have in common is in {@link Model}.
  *
  * <p>It is also the factory that makes them: the rules ask it for the ship and the invaders, and it gives
  * them the world where they live, the sound and their scale.
@@ -37,15 +38,17 @@ final class Models {
     /**
      * All the invaders, in their places: a row of each class, one row below another, with half an
      * invader between them.
+     *
+     * @param ship the one their bullets aim at
      */
-    List<Invader> invaders() {
+    List<Invader> invaders(Ship ship) {
         List<Invader> invaders = new ArrayList<>();
         int rows = Drawings.INVADERS.length;
         int left = cells.columns() / (INVADERS_PER_ROW + 1);
         int top = cells.rows() / (rows + 1);
         for (int row = 0; row < rows; row++) {
             for (int i = 0; i < INVADERS_PER_ROW; i++) {
-                Invader invader = invader(row, invaders);
+                Invader invader = invader(row, invaders, ship);
                 int spacing = 3 * invader.radius();    // its width and half of it
                 invader.place(left + i * spacing, top + row * spacing);
                 invaders.add(invader);
@@ -59,10 +62,11 @@ final class Models {
      *
      * @param kind     its class, from 0, the top row; see {@link Drawings#INVADERS}
      * @param invaders the list of all of them, which turn around together
+     * @param ship     the one its bullets aim at
      */
-    private Invader invader(int kind, List<Invader> invaders) {
+    private Invader invader(int kind, List<Invader> invaders, Ship ship) {
         return switch (kind) {
-            case 0 -> new Invader1(cells, sound, invaders, SCALE);
+            case 0 -> new Invader1(cells, sound, invaders, ship, SCALE);
             case 1 -> new Invader2(cells, sound, invaders, SCALE);
             case 2 -> new Invader3(cells, sound, invaders, SCALE);
             case 3 -> new Invader4(cells, sound, invaders, SCALE);
@@ -260,6 +264,8 @@ final class Models {
         private final int stride;
         /** The list of all the invaders, the ones it gives the direction to when it turns. */
         private final List<Invader> invaders;
+        /** Its bullets, whatever each one is doing. Each class of invader adds its own. */
+        final List<InvaderBullet> bullets = new ArrayList<>();
         /** What it adds to the score of the player when it is shot down. */
         final int score;
         /**
@@ -302,7 +308,7 @@ final class Models {
 
         /**
          * One tick, according to its state: on the march it looks at the edge before walking, and
-         * while it explodes it plays a note with each new frame.
+         * while it explodes it plays a note with each new frame. With each step it tries to fire.
          *
          * @return whether it has walked on this tick, which is when its step of the march sounds
          */
@@ -317,7 +323,13 @@ final class Models {
                 }
                 case GONE -> { }    // nothing
             }
-            return super.step(iterations) && state() == State.MARCH;
+            boolean walked = super.step(iterations) && state() == State.MARCH;
+            if (walked) {
+                for (InvaderBullet bullet : bullets) {
+                    bullet.tryToFire();
+                }
+            }
+            return walked;
         }
 
         /**
@@ -343,11 +355,12 @@ final class Models {
         }
     }
 
-    /** The horned invader, in yellow. */
+    /** The horned invader, in yellow. Its bullet is an {@link InvaderBullet1}. */
     static final class Invader1 extends Invader {
-        private Invader1(CellGrid cells, Sound sound, List<Invader> invaders, int scale) {
+        private Invader1(CellGrid cells, Sound sound, List<Invader> invaders, Ship ship, int scale) {
             super(cells, SpriteBuilder.invader(0, scale), SpriteBuilder.explosion(0, scale), sound, invaders,
                     scale, 10);
+            bullets.add(new InvaderBullet1(this, ship, SpriteBuilder.invaderBullet(0, scale)));
         }
     }
 
@@ -469,6 +482,100 @@ final class Models {
                 setState(State.RELOADING);
             }
             return moved;
+        }
+    }
+
+    /**
+     * A bullet of an invader: thicker and slower than those of the ship, and it only flies in the
+     * eight directions. The invader tries to fire it with each step, and a die decides whether it
+     * leaves. When it hits the ship or leaves the world, it can be fired again. Each type of bullet
+     * extends this one with its own die and its own way of aiming.
+     */
+    abstract static class InvaderBullet extends Model {
+        /** The only piece of the bullet. */
+        private enum Part { STICK }
+
+        /** The states of the bullet: waiting in the invader, or in flight. */
+        enum State implements Model.State {
+            READY, FLYING;
+
+            /** Both last until something happens. */
+            @Override
+            public int duration() {
+                return 0;
+            }
+
+            @Override
+            public State nextState() {
+                return READY;
+            }
+        }
+
+        /** The invader that fires it. */
+        private final Invader invader;
+        /** The die has this many sides, and the bullet leaves with only one of them. */
+        private final int dieSides;
+        private final Random random = new Random();
+
+        private InvaderBullet(Invader invader, Sprite stick, int dieSides) {
+            super(invader.cells, 2, 0);    // it moves only once it is fired
+            this.invader = invader;
+            this.dieSides = dieSides;
+            addPiece(Part.STICK, stick, 0, 0);
+            setState(State.READY);
+        }
+
+        /** Tells the pilot where to go, when the bullet has just left the invader. */
+        abstract void aim();
+
+        /** Rolls the die, if the bullet is ready, and fires it when the lucky side comes up. */
+        void tryToFire() {
+            if (state() == State.READY && random.nextInt(dieSides) == 0) {
+                setState(State.FLYING);
+            }
+        }
+
+        /** Only in flight is it seen, and only what is seen collides. */
+        @Override
+        void enter(Model.State next) {
+            switch ((State) next) {
+                case READY -> {
+                    showOnly();    // nothing
+                    setCellsPerMove(0);
+                }
+                case FLYING -> {
+                    showOnly(Part.STICK);
+                    setCellsPerMove(2);
+                    place(invader.paintedColumn(), invader.paintedRow());
+                    aim();
+                    pilot.turnAtOnce();
+                }
+            }
+        }
+
+        /** A bullet that leaves the world can be fired again. */
+        @Override
+        boolean step(long iterations) {
+            boolean moved = super.step(iterations);
+            if (hasCrossedEdge()) {
+                setState(State.READY);
+            }
+            return moved;
+        }
+    }
+
+    /** It aims at the place where the ship is when it is fired, and never turns. One in eight leaves. */
+    static final class InvaderBullet1 extends InvaderBullet {
+        private final Ship ship;
+
+        private InvaderBullet1(Invader invader, Ship ship, Sprite stick) {
+            super(invader, stick, 8);
+            this.ship = ship;
+        }
+
+        @Override
+        void aim() {
+            pilot.aimAt(ship.paintedColumn(), ship.paintedRow());
         }
     }
 }

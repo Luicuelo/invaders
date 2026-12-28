@@ -1,5 +1,6 @@
-package game;
+ package game;
 
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -8,6 +9,7 @@ import javafx.scene.input.KeyCode;
 
 import game.Models.Bullet;
 import game.Models.Invader;
+import game.Models.InvaderBullet;
 import game.Models.Ship;
 
 /**
@@ -15,13 +17,15 @@ import game.Models.Ship;
  * five of each class, a class to a row, one row below another, and they all march together along
  * their path. What the player does becomes what the ship and its bullets want, and here it is
  * decided what happens when things touch, with the score and the lives. How each thing looks,
- * moves and sounds is in its own class: {@link Ship}, {@link Invader} with its classes and
- * {@link Bullet}. W or UP thrusts, the mouse steers, and its button or SPACE fires.
+ * moves and sounds is in its own class: {@link Ship}, {@link Invader} and {@link InvaderBullet} with
+ * their classes, and {@link Bullet}. W or UP thrusts, the mouse steers, and its button or SPACE fires.
  */
 final class Simulation {
     private final Ship ship;
     /** Every invader, row after row, from the top one to the bottom one. */
     private final List<Invader> invaders;
+    /** The bullets of all the invaders. They are kept here to fly on when their invader is gone. */
+    private final List<InvaderBullet> invaderBullets = new ArrayList<>();
     private final Scoreboard scoreboard;
     private int score;
     private int lives = 3;
@@ -41,7 +45,10 @@ final class Simulation {
         scoreboard = new Scoreboard(cells);
         Models models = new Models(cells, sound);
         ship = models.ship();
-        invaders = models.invaders();
+        invaders = models.invaders(ship);
+        for (Invader invader : invaders) {
+            invaderBullets.addAll(invader.bullets);
+        }
         // The ship runs into an invader: both explode, and it costs a life.
         ship.onCollision(invaders, hit -> {
             if (ship.state() == Ship.State.EXPLODING) {
@@ -50,6 +57,15 @@ final class Simulation {
             lives--;
             ship.setState(Ship.State.EXPLODING);
             ((Invader) hit).setState(Invader.State.EXPLODING);
+        });
+        // The bullet of an invader reaches the ship: the ship explodes, and it costs a life.
+        ship.onCollision(invaderBullets, hit -> {
+            if (ship.state() == Ship.State.EXPLODING) {
+                return;    // something else hit it at once: only one life
+            }
+            lives--;
+            ship.setState(Ship.State.EXPLODING);
+            ((InvaderBullet) hit).setState(InvaderBullet.State.READY);
         });
         // A bullet reaches an invader: both disappear, and the score goes up.
         for (Invader invader : invaders) {
@@ -68,8 +84,11 @@ final class Simulation {
         }
         steer();
         // Each one moves after those it looks for: the invaders look for bullets, and the ship for
-        // the invaders. So it finds them where they are going to be painted.
+        // the invaders and their bullets. So it finds them where they are going to be painted.
         for (Bullet bullet : ship.bullets) {
+            bullet.step(iterations);
+        }
+        for (InvaderBullet bullet : invaderBullets) {
             bullet.step(iterations);
         }
         boolean marched = false;
@@ -153,6 +172,9 @@ final class Simulation {
             invader.paint();
         }
         for (Bullet bullet : ship.bullets) {
+            bullet.paint();
+        }
+        for (InvaderBullet bullet : invaderBullets) {
             bullet.paint();
         }
         ship.paint();

@@ -14,7 +14,9 @@ invaders march together in the direction all of them share: one about to get
 within a sprite of an edge turns them all around, so the fewer columns are left
 the more room they have to march; shot down, one explodes and vanishes for good:
 it adds ten to the score, and crashing into one costs one of the three lives and makes
-the ship explode too, until it comes back to where it started. Everything else — the
+the ship explode too, until it comes back to where it started. The invaders of the top row fire too:
+each one has a bullet that leaves towards the ship, in one of the eight directions,
+and never turns; if it hits the ship, it costs a life. Everything else — the
 simulation, the sprites, the sounds — is meant to be replaced when you build your
 own game.
 
@@ -52,7 +54,7 @@ All painting happens inside `CellGrid`; nothing is drawn on the canvas directly.
 | `Model` | A model of the world: an anchor, a direction, a speed and some pieces, each one a sprite with its relative position, the ticks of each frame and whether it is seen; a state machine of its own (`setState()` changes the state, and `enter()` and `exit()` say what happens on entering it and on leaving it); `step()` moves it when it is its turn, `paint()` paints it and `onCollision()` tells it what to do when it touches others |
 | `ModelPilot` | Takes a model to what it wants: it keeps the heading and the speed to reach, and brings the real ones closer, the heading at each turn and the speed at each move. It moves the model only in the eight directions, or at any angle |
 | `Models` | The factory of the models of this game: `ship()` makes the ship with its bullets and `invaders()` all the invaders, already in their rows, each one at the scale `SCALE` |
-| `Models.Ship`, `Models.Invader1`…`Models.Invader6`, `Models.Bullet` | The models of this game: each one extends `Model` with its pieces, named in an enum, its states, and what only it can do: thrust, fire... Each invader class extends `Models.Invader`, which marches in the direction all of them share and turns them all around at the edge, with its own sprite and colour |
+| `Models.Ship`, `Models.Invader1`…`Models.Invader6`, `Models.Bullet`, `Models.InvaderBullet1` | The models of this game: each one extends `Model` with its pieces, named in an enum, its states, and what only it can do: thrust, fire... Each invader class extends `Models.Invader`, which marches in the direction all of them share and turns them all around at the edge, with its own sprite and colour. Each type of invader bullet extends `Models.InvaderBullet`, with its own odds of being fired and its own way of aiming |
 | `Sprite` | A picture of one or more frames (stills of its animation), stored as bitmaps: one per frame and direction, and a colour per frame. It never changes, so several models can share it |
 | `Drawings` | The game's pictures as text: `#` is the contour and the other marks are fills with their intensity (`*` 75%, `X` 50%, `x` 25%, `.` 15%) |
 | `SpriteBuilder` | Turns the drawings into sprites; see [How a sprite is turned](#how-a-sprite-is-turned) |
@@ -164,7 +166,7 @@ src/
         Scoreboard.java    score, lives and bullets left
         Model.java         a model: sprites, position, heading, speed, states, collisions
         ModelPilot.java    takes a model, little by little, to the heading and speed it wants
-        Models.java        the models of this game: the ship, the invaders and the bullet
+        Models.java        the models of this game: the ship, the invaders and their bullets
         Sprite.java        frames, bitmaps per direction, colour per frame
         Drawings.java      the game's pictures, drawn as text
         SpriteBuilder.java turns the drawings into sprites

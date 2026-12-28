@@ -120,6 +120,21 @@ final class SpriteBuilder {
     }
 
     /**
+     * The bullet of an invader, in the colour of the invader it belongs to, turned to every
+     * direction.
+     *
+     * @param kind  which invader's colour, from 0, the top row; see {@link Drawings#INVADERS}
+     * @param scale cells of a bitmap per cell of the drawing
+     */
+    static Sprite invaderBullet(int kind, int scale) {
+        return spriteOf(
+                new int[][][] {cellsOf(Drawings.INVADER_BULLET)},
+                new Palette[] {INVADER_COLORS[kind]},
+                8,
+                scale);
+    }
+
+    /**
      * The ten digits, in white. Here the frames are not an animation: the frame is the digit.
      *
      * @param scale cells of a bitmap per cell of the drawing
