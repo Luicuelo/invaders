@@ -367,7 +367,7 @@ En SpriteBuilder:
   }
 
 Después se crea el sprite una vez y un Model (mejor, una clase Ufo que herede de Model,
-como Ship o Invader, al final de Model.java) por cada ovni que haya en
+como Ship o Invader, en Models.java) por cada ovni que haya en
 pantalla. Cada modelo se coloca con place(), avanza con step() y se pinta con paint().
 Si tiene varios frames, step() también avanza la animación.
 

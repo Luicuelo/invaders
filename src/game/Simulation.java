@@ -1,21 +1,14 @@
 package game;
 
-import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 
 import javafx.scene.input.KeyCode;
 
-import game.Model.Bullet;
-import game.Model.Invader;
-import game.Model.Invader1;
-import game.Model.Invader2;
-import game.Model.Invader3;
-import game.Model.Invader4;
-import game.Model.Invader5;
-import game.Model.Invader6;
-import game.Model.Ship;
+import game.Models.Bullet;
+import game.Models.Invader;
+import game.Models.Ship;
 
 /**
  * The rules of the game, to be replaced when building another one: a ship hunts rows of invaders,
@@ -26,12 +19,9 @@ import game.Model.Ship;
  * {@link Bullet}. W or UP thrusts, the mouse steers, and its button or SPACE fires.
  */
 final class Simulation {
-    /** Invaders in each row; each class has its own row. */
-    private static final int INVADERS_PER_ROW = 5;
-
     private final Ship ship;
     /** Every invader, row after row, from the top one to the bottom one. */
-    private final List<Invader> invaders = new ArrayList<>();
+    private final List<Invader> invaders;
     private final Scoreboard scoreboard;
     private int score;
     private int lives = 3;
@@ -49,10 +39,14 @@ final class Simulation {
         sound.stopAll();
         Invader.MARCH.rewind();
         scoreboard = new Scoreboard(cells);
-        ship = new Ship(cells, sound);
-        placeInvaders(cells);
+        Models models = new Models(cells, sound);
+        ship = models.ship();
+        invaders = models.invaders();
         // The ship runs into an invader: both explode, and it costs a life.
         ship.onCollision(invaders, hit -> {
+            if (ship.state() == Ship.State.EXPLODING) {
+                return;    // it touched two at once: only one life
+            }
             lives--;
             ship.setState(Ship.State.EXPLODING);
             ((Invader) hit).setState(Invader.State.EXPLODING);
@@ -65,34 +59,6 @@ final class Simulation {
                 invader.setState(Invader.State.EXPLODING);
             });
         }
-    }
-
-    /** A row of invaders of each class, one row below another, with half an invader between them. */
-    private void placeInvaders(CellGrid cells) {
-        int rows = Drawings.INVADERS.length;
-        int left = cells.columns() / (INVADERS_PER_ROW + 1);
-        int top = cells.rows() / (rows + 1);
-        for (int row = 0; row < rows; row++) {
-            for (int i = 0; i < INVADERS_PER_ROW; i++) {
-                Invader invader = newInvader(row, cells, sound, invaders);
-                int spacing = 3 * invader.radius();    // its width and half of it
-                invader.place(left + i * spacing, top + row * spacing);
-                invaders.add(invader);
-            }
-        }
-    }
-
-    /** The invader of one class, from the top row to the bottom one; see {@link Drawings#INVADERS}. */
-    private static Invader newInvader(int kind, CellGrid cells, Sound sound, List<Invader> invaders) {
-        return switch (kind) {
-            case 0 -> new Invader1(cells, sound, invaders);
-            case 1 -> new Invader2(cells, sound, invaders);
-            case 2 -> new Invader3(cells, sound, invaders);
-            case 3 -> new Invader4(cells, sound, invaders);
-            case 4 -> new Invader5(cells, sound, invaders);
-            case 5 -> new Invader6(cells, sound, invaders);
-            default -> throw new IllegalArgumentException("There is no invader of class " + kind);
-        };
     }
 
     void step(long iterations) {
@@ -125,14 +91,15 @@ final class Simulation {
 
     /**
      * What the player does becomes what the ship and the bullets want; they get there at their own
-     * pace. The bullets always go forwards, along the line that joins them with the mouse.
+     * pace. All of them follow the mouse, but the bullets turn so little that they nearly always
+     * leave the world before they can turn back.
      */
     private void steer() {
         ship.thrust(thrusting());
         if (mouseKnown) {
-            ship.aimAt(mouseColumn, mouseRow);
+            ship.pilot.aimAt(mouseColumn, mouseRow);
             for (Bullet bullet : ship.bullets) {
-                bullet.aimAlong(mouseColumn, mouseRow);
+                bullet.pilot.aimAt(mouseColumn, mouseRow);
             }
         }
     }
@@ -142,7 +109,8 @@ final class Simulation {
         if (firing() && ship.canFire(iterations)) {
             Bullet bullet = ship.fire(iterations);
             if (mouseKnown) {
-                bullet.faceAlong(mouseColumn, mouseRow);
+                bullet.pilot.aimAt(mouseColumn, mouseRow);
+                bullet.pilot.turnAtOnce();
             }
         }
     }

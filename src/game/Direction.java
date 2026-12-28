@@ -7,6 +7,9 @@ enum Direction {
     /** The eight directions once, so that a turn never copies the array. */
     private static final Direction[] ALL = values();
 
+    /** Degrees from one direction to the next: 45. */
+    static final double DEGREES_APART = 360.0 / ALL.length;
+
     /** Cells one step along this direction moves, the horizontal one first. */
     private final int dx;
     private final int dy;
@@ -14,6 +17,16 @@ enum Direction {
     Direction(int dx, int dy) {
         this.dx = dx;
         this.dy = dy;
+    }
+
+    /** Its angle, clockwise from north. */
+    double degrees() {
+        return ordinal() * DEGREES_APART;
+    }
+
+    /** Of the eight directions, the closest to an angle, in degrees clockwise from north. */
+    static Direction closestTo(double degrees) {
+        return ALL[Math.floorMod((int) Math.round(degrees / DEGREES_APART), ALL.length)];
     }
 
     /** The direction that points the other way. */

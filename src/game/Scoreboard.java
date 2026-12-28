@@ -13,7 +13,7 @@ final class Scoreboard {
 
     private final CellGrid cells;
     private final Sprite digits = SpriteBuilder.digits(2);
-    /** The ship itself, at half its size. */
+    /** The ship itself, at the size of its drawing. */
     private final Sprite life = SpriteBuilder.hull(1);
     private final Sprite bullet = SpriteBuilder.bullet(2);
 

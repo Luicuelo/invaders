@@ -4,28 +4,18 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
-import game.Sound.Instrument;
-import game.Sound.Note;
-import game.Sound.Tune;
-
 /**
  * A model of the world: some pieces, each one a sprite at a position relative to the model's
- * anchor, and one direction shared by all of them. The sprites are fixed pictures that several
- * models can share; everything that changes is kept here: the anchor, the direction and the speed,
- * and in each {@link Piece}, whether it is seen.
+ * anchor, and one heading shared by all of them. The sprites are fixed pictures that several
+ * models can share; everything that changes is kept here: the anchor, the heading and the speed,
+ * and in each {@link Piece}, whether it is seen. The heading and the speed it wants to reach are in
+ * its {@link ModelPilot}.
  *
- * <p>The things of the game are at the end of the file: {@link Ship}, {@link Invader} with its
- * classes {@link Invader1} to {@link Invader6}, and {@link Bullet}. Each one extends this class,
- * adds its pieces with {@link #addPiece} and names them with an enum of its own. The methods about
- * one piece take its name.
+ * <p>The things of the game are in {@link Models}. Each one extends this class, adds its pieces with
+ * {@link #addPiece} and names them with an enum of its own. The methods about one piece take its
+ * name.
  */
 class Model {
-    /**
-     * Cells of a bitmap per cell of a drawing: one leaves every sprite at the size of its own
-     * text drawing, two doubles them all, each in proportion to its drawing.
-     */
-    static final int SCALE = 1;
-
     /**
      * A state of a model. Each model has an enum with its own.
      */
@@ -46,26 +36,19 @@ class Model {
     private double row;
     /** Whether the last move took the anchor past an edge of the world. */
     private boolean crossedEdge;
-    /** Where the model goes, in degrees clockwise from north. */
-    private double heading;
-    /** Heading the model wants to have; {@link #step} takes it there. */
-    private double targetHeading;
-    /** The one of the eight directions closest to the heading: it chooses the bitmaps. */
-    private Direction direction = Direction.N;
-    /** Degrees of one turn: 45 for a model that only moves in the eight directions. */
-    private double degreesPerTurn = 45;
+    /**
+     * Where the model goes, in degrees clockwise from north. It is painted facing the closest of
+     * the eight directions; see {@link #direction}.
+     */
+    double heading;
     /** Ticks between one move and the next at the normal speed, the slowest one. */
     private final int baseTicksPerMove;
     /** The same at the current speed: the fewer, the faster, down to 1. */
-    private int ticksPerMove;
-    /** Ticks between moves that the model wants to reach; {@link #step} takes it there. */
-    private int targetTicksPerMove;
-    /** Whether the speed may change at the next move. */
-    private boolean speedChangeDue;
-    /** Ticks between one turn, or change of speed, and the next: the higher, the heavier it feels. */
-    private final int inertia;
+    int ticksPerMove;
     /** Cells the anchor advances in one move. */
     private int cellsPerMove;
+    /** Takes the heading and the speed, little by little, to the ones the model wants. */
+    final ModelPilot pilot;
     /** What to do when it touches other models: one rule for each call to {@link #onCollision}. */
     private final List<CollisionRule> collisionRules = new ArrayList<>();
 
@@ -79,18 +62,28 @@ class Model {
     private long now;
 
     /**
-     * @param cells        the world where it lives
-     * @param ticksPerMove ticks between one move and the next at the normal speed
-     * @param cellsPerMove cells it advances in one move
-     * @param inertia      ticks between one turn, or change of speed, and the next
+     * @param cells          the world where it lives
+     * @param ticksPerMove   ticks between one move and the next at the normal speed
+     * @param cellsPerMove   cells it advances in one move
+     * @param ticksPerTurn   ticks between one turn and the next: the higher, the heavier it feels
+     * @param degreesPerTurn degrees it turns at most in one turn: the fewer, the wider its curves
      */
-    Model(CellGrid cells, int ticksPerMove, int cellsPerMove, int inertia) {
+    Model(CellGrid cells, int ticksPerMove, int cellsPerMove, int ticksPerTurn, double degreesPerTurn) {
         this.cells = cells;
         baseTicksPerMove = ticksPerMove;
         this.ticksPerMove = ticksPerMove;
-        targetTicksPerMove = ticksPerMove;
         this.cellsPerMove = cellsPerMove;
-        this.inertia = inertia;
+        pilot = new ModelPilot(this, ticksPerTurn, degreesPerTurn);
+    }
+
+    /** A model that turns from one of the eight directions to the next. */
+    Model(CellGrid cells, int ticksPerMove, int cellsPerMove, int ticksPerTurn) {
+        this(cells, ticksPerMove, cellsPerMove, ticksPerTurn, Direction.DEGREES_APART);
+    }
+
+    /** The same, and it can turn on every tick. */
+    Model(CellGrid cells, int ticksPerMove, int cellsPerMove) {
+        this(cells, ticksPerMove, cellsPerMove, 1);
     }
 
     /**
@@ -160,19 +153,19 @@ class Model {
         this.row = row;
     }
 
-    /** Changes the degrees of each turn: with few, the model draws wide curves. */
-    void setDegreesPerTurn(double degrees) {
-        degreesPerTurn = degrees;
+    /** Column of the anchor. */
+    double column() {
+        return column;
+    }
+
+    /** Row of the anchor. */
+    double row() {
+        return row;
     }
 
     /** Changes the cells it advances in one move. With zero it stands still, but its frames go on. */
     void setCellsPerMove(int distance) {
         cellsPerMove = distance;
-    }
-
-    /** Sets the speed the model wants to reach: the fewer ticks between moves, the faster. */
-    void setTargetTicksPerMove(int ticks) {
-        targetTicksPerMove = ticks;
     }
 
     /**
@@ -181,7 +174,7 @@ class Model {
      * have come to it.
      *
      * <p>At the start it checks the time of its state: if the state lasts and its ticks are over,
-     * it goes into the next one. The speed only changes at a move.
+     * it goes into the next one. The {@link ModelPilot} turns it, and changes its speed at each move.
      * When the model slows down its lead loses one cell, and the one that the anchor advances
      * makes up for it: the picture never goes backwards.
      *
@@ -193,17 +186,11 @@ class Model {
         if (state != null && state.duration() > 0 && stateTicks() >= state.duration()) {
             setState(state.nextState());
         }
-        if (iterations % inertia == 0) {
-            turn();
-            speedChangeDue = true;
-        }
+        pilot.turn(iterations);
         boolean moves = iterations % ticksPerMove == 0;
         if (moves) {
             move();
-            if (speedChangeDue) {
-                ticksPerMove += Integer.signum(targetTicksPerMove - ticksPerMove);
-                speedChangeDue = false;
-            }
+            pilot.changeSpeed();
         }
         checkCollisions();
         return moves;
@@ -241,94 +228,20 @@ class Model {
         return crossedEdge;
     }
 
-    /** Turns the model at once, so every sprite takes the bitmap and offset of the new direction. */
+    /** Turns the model at once, and it wants to stay like that. */
     void face(Direction direction) {
-        setHeading(degreesOf(direction));
-        targetHeading = heading;
+        heading = direction.degrees();
+        pilot.keepHeading();
     }
 
-    /** Turns the model at once along the line that joins it with a cell; see {@link #aimAlong}. */
-    void faceAlong(int x, int y) {
-        aimAlong(x, y);
-        setHeading(targetHeading);
-    }
-
-    private void setHeading(double degrees) {
-        heading = degrees;
-        direction = closestDirection(degrees);
-    }
-
-    private static double degreesOf(Direction direction) {
-        return direction.ordinal() * 45;
-    }
-
-    private static Direction closestDirection(double degrees) {
-        Direction[] directions = Direction.values();
-        return directions[Math.floorMod((int) Math.round(degrees / 45), directions.length)];
-    }
-
-    /** The direction the model faces now. */
+    /** The one of the eight directions closest to the heading: the one its pictures face. */
     Direction direction() {
-        return direction;
+        return Direction.closestTo(heading);
     }
 
-    /**
-     * Angle of the line from the anchor to a cell, in degrees clockwise from north. The anchor
-     * itself fits every angle equally, so it keeps the current one.
-     */
-    private double degreesTowards(int x, int y) {
-        double dx = x - column;
-        double dy = y - row;
-        return dx == 0 && dy == 0 ? heading : Math.toDegrees(Math.atan2(dx, -dy));
-    }
-
-    /** Degrees from one heading to another the short way round: from -180 to 180. */
-    private static double shortTurn(double from, double to) {
-        double degrees = (to - from) % 360;
-        if (degrees > 180) {
-            return degrees - 360;
-        }
-        return degrees <= -180 ? degrees + 360 : degrees;
-    }
-
-    /** Cells from the anchor to the given cell, in a straight line. */
-    double distanceTo(int x, int y) {
-        return Math.hypot(x - column, y - row);
-    }
-
-    /**
-     * Sets the direction the model wants to face: of the eight, the closest to the
-     * given cell. When the cell is under the model it goes straight on; otherwise it would turn for
-     * ever about it.
-     */
-    void aimAt(int x, int y) {
-        targetHeading = distanceTo(x, y) > radius()
-                ? degreesOf(closestDirection(degreesTowards(x, y))) : heading;
-    }
-
-    /**
-     * Sets the heading the model wants to have: along the line that joins it with a cell. The line
-     * has two ends, and the model goes to the one it has in front, so it never turns back:
-     * once it has passed the cell, it goes away from it.
-     */
-    void aimAlong(int x, int y) {
-        if (distanceTo(x, y) <= radius()) {
-            return;    // too close to tell where the line goes
-        }
-        double towards = degreesTowards(x, y);
-        boolean behind = Math.abs(shortTurn(heading, towards)) > 90;
-        targetHeading = behind ? towards + 180 : towards;
-    }
-
-    /** Half the width of the main piece: closer than this, a cell is under the model. */
+    /** Half the width of the main piece. */
     int radius() {
         return pieces.get(0).sprite.getWidth(0) / 2;
-    }
-
-    /** Turns towards the heading it wants to have, the short way round and one turn at most. */
-    private void turn() {
-        double degrees = shortTurn(heading, targetHeading);
-        setHeading(heading + Math.max(-degreesPerTurn, Math.min(degreesPerTurn, degrees)));
     }
 
     /** Shows these pieces of the model and hides all the others. */
@@ -366,12 +279,12 @@ class Model {
 
     /** Column of the point some cells in front of the place where the model is seen. */
     int columnAhead(int distance) {
-        return (int) Math.round(column) + along(direction.dx(), lead() + distance);
+        return (int) Math.round(column) + along(direction().dx(), lead() + distance);
     }
 
     /** Row of the point some cells in front of the place where the model is seen. */
     int rowAhead(int distance) {
-        return (int) Math.round(row) + along(direction.dy(), lead() + distance);
+        return (int) Math.round(row) + along(direction().dy(), lead() + distance);
     }
 
     /**
@@ -381,7 +294,7 @@ class Model {
      * @param axis how much the direction moves along the axis: -1, 0 or 1
      */
     private int along(int axis, int distance) {
-        return (int) Math.round(axis * distance / Math.hypot(direction.dx(), direction.dy()));
+        return (int) Math.round(axis * distance / Math.hypot(direction().dx(), direction().dy()));
     }
 
     /** Paints every piece that is shown. Painting changes nothing in the model. */
@@ -491,7 +404,7 @@ class Model {
 
         /** Bitmap it shows now. */
         private int bitmap() {
-            return sprite.bitmapOf(direction, frame());
+            return sprite.bitmapOf(direction(), frame());
         }
 
         private int width() {
@@ -504,12 +417,12 @@ class Model {
 
         /** Column where its bitmap starts, so that its centre falls in its place. */
         private int left() {
-            return paintedColumn() + positions[direction.ordinal()][0] - width() / 2;
+            return paintedColumn() + positions[direction().ordinal()][0] - width() / 2;
         }
 
         /** Row where its bitmap starts, so that its centre falls in its place. */
         private int top() {
-            return paintedRow() + positions[direction.ordinal()][1] - height() / 2;
+            return paintedRow() + positions[direction().ordinal()][1] - height() / 2;
         }
 
         /** A hidden piece never collides. */
@@ -543,402 +456,6 @@ class Model {
         /** Whether it paints a cell of its rectangle, counted from the corner. */
         private boolean isPainted(int x, int y) {
             return sprite.getIntensity(bitmap(), x, y) > 0;
-        }
-    }
-
-    /**
-     * The ship of the player: a hull and, while it thrusts, the flame behind it. It carries five
-     * bullets, always the same ones: each comes back to it some time after being fired. When it is
-     * hit, it explodes like an invader, and when the explosion ends it comes back to where it
-     * started.
-     */
-    static final class Ship extends Model {
-        /** The pieces of the ship. */
-        private enum Part { HULL, FLAME, EXPLOSION }
-
-        /** Ticks that each frame of a piece is seen. */
-        private static final int FLAME_FRAME_TICKS = 2;
-        private static final int EXPLOSION_FRAME_TICKS = 10;
-
-        /** The states of the ship: at rest, with the thruster on, or exploding. */
-        enum State implements Model.State {
-            NORMAL(0), THRUSTING(0),
-            EXPLODING(Drawings.EXPLOSION.length * EXPLOSION_FRAME_TICKS);
-
-            private final int ticks;
-
-            State(int ticks) {
-                this.ticks = ticks;
-            }
-
-            @Override
-            public int duration() {
-                return ticks;
-            }
-
-            @Override
-            public State nextState() {
-                return NORMAL;
-            }
-        }
-
-        /** Ticks between one move and the next with the thruster off. */
-        private static final int TICKS_PER_MOVE = 5;
-
-        /** Its bullets, whatever each one is doing. */
-        final List<Bullet> bullets = new ArrayList<>();
-        /** First tick when it can fire again. */
-        private long nextShotTick;
-        private final Sound sound;
-
-        Ship(CellGrid cells, Sound sound) {
-            super(cells, TICKS_PER_MOVE, 1,
-                    6);    // inertia: with more ticks between turns, it feels heavier
-            this.sound = sound;
-            addPiece(Part.HULL, SpriteBuilder.hull(SCALE), 0, 0);
-            addPiece(Part.FLAME, SpriteBuilder.flame(SCALE), 0, 13 * SCALE,    // one hull below
-                    FLAME_FRAME_TICKS);
-            addPiece(Part.EXPLOSION, SpriteBuilder.explosion(Palette.WHITE, SCALE), 0, 0,
-                    EXPLOSION_FRAME_TICKS);
-            setSolid(Part.FLAME, false);
-            setSolid(Part.EXPLOSION, false);
-            face(Direction.E);
-            place(0, cells.rows() - 1 - radius());    // the bottom row of the screen
-            setState(State.NORMAL);
-            for (int i = 0; i < 5; i++) {
-                bullets.add(new Bullet(this));
-            }
-        }
-
-        /** What the ship shows, how it goes and what it sounds on entering each state. */
-        @Override
-        void enter(Model.State next) {
-            switch ((State) next) {
-                case NORMAL -> {
-                    showOnly(Part.HULL);
-                    setCellsPerMove(1);
-                    setTargetTicksPerMove(TICKS_PER_MOVE);
-                }
-                case THRUSTING -> {
-                    showOnly(Part.HULL, Part.FLAME);
-                    setCellsPerMove(1);
-                    setTargetTicksPerMove(1);
-                }
-                case EXPLODING -> {
-                    showOnly(Part.EXPLOSION);
-                    setCellsPerMove(0);
-                    setTargetTicksPerMove(TICKS_PER_MOVE);
-                    sound.play(Instrument.EXPLOSION, 600, 750);    // a low noise that dies away
-                }
-            }
-        }
-
-        /** On leaving the thruster its hiss stops; on leaving the explosion the ship goes home. */
-        @Override
-        void exit(Model.State left) {
-            if (left == State.THRUSTING) {
-                sound.stop(Instrument.ENGINE);
-            } else if (left == State.EXPLODING) {
-                place(0, cells.rows() - 1 - radius());
-            }
-        }
-
-        @Override
-        boolean step(long iterations) {
-            if (state() == State.THRUSTING) {
-                sound.start(Instrument.ENGINE, 1500);    // on every tick: a pause silences it
-            }
-            return super.step(iterations);
-        }
-
-        /** Whether it has a bullet ready and enough time has passed since the last shot. */
-        boolean canFire(long iterations) {
-            return state() != State.EXPLODING && ammo() > 0 && iterations >= nextShotTick;
-        }
-
-        /** Fires one of the bullets that are ready. */
-        Bullet fire(long iterations) {
-            nextShotTick = iterations + 10;    // at most six a second
-            Bullet bullet = readyBullets().get(0);
-            bullet.setState(Bullet.State.FLYING);
-            return bullet;
-        }
-
-        /** Bullets left to fire. */
-        int ammo() {
-            return readyBullets().size();
-        }
-
-        private List<Bullet> readyBullets() {
-            return bullets.stream().filter(bullet -> bullet.state() == Bullet.State.READY).toList();
-        }
-
-        /** Turns the thruster on or off, unless the ship is exploding. */
-        void thrust(boolean on) {
-            if (state() != State.EXPLODING) {
-                setState(on ? State.THRUSTING : State.NORMAL);
-            }
-        }
-    }
-
-    /**
-     * A marching invader: it walks in the direction all invaders share and turns them around at
-     * the edge, and when it is hit, it explodes and then is gone for good. Each
-     * class of invader extends this one with its own sprite and colour.
-     */
-    static class Invader extends Model {
-        /**
-         * The march, one note per step, common to all the invaders. The notes are those of the 1978
-         * arcade machine, which was a little out of tune, put in tune and one octave lower. Each one
-         * lasts 67 ms, four frames of that machine.
-         */
-        static final Tune MARCH = new Tune(Instrument.MARCH, 67,
-                Note.D.hz(1), Note.C.hz(1), Note.B.hz(0), Note.A_SHARP.hz(0));
-
-        /** The pieces of the invader. */
-        private enum Part { BODY, EXPLOSION }
-
-        private static final int CELLS_PER_MOVE = 4 * SCALE;
-        /** Ticks between one step and the next. */
-        private static final int TICKS_PER_MOVE = 10;
-
-        /** Ticks that each frame of a piece is seen: the legs change with each step. */
-        private static final int BODY_FRAME_TICKS = TICKS_PER_MOVE;
-        private static final int EXPLOSION_FRAME_TICKS = 10;
-
-        /**
-         * The states of an invader: on the march, exploding, and gone, when the explosion ends.
-         */
-        enum State implements Model.State {
-            MARCH(0), EXPLODING(Drawings.EXPLOSION.length * EXPLOSION_FRAME_TICKS), GONE(0);
-
-            private final int ticks;
-
-            State(int ticks) {
-                this.ticks = ticks;
-            }
-
-            @Override
-            public int duration() {
-                return ticks;
-            }
-
-            @Override
-            public State nextState() {
-                return GONE;
-            }
-        }
-
-        /** The list of all the invaders, the ones it gives the direction to when it turns. */
-        private final List<Invader> invaders;
-        /** What it adds to the score of the player when it is shot down. */
-        final int score;
-        /**
-         * The sound of its explosion, one falling note per frame. Each invader has its own, so that
-         * two exploding at once do not take notes from each other.
-         */
-        private final Tune blop = new Tune(Instrument.BLOP, 80,
-                Note.C.hz(5), Note.G.hz(4), Note.C.hz(4));
-        private final Sound sound;
-
-        Invader(CellGrid cells, Sprite body, Sprite explosion, Sound sound, List<Invader> invaders,
-                int score) {
-            super(cells, TICKS_PER_MOVE, CELLS_PER_MOVE, 1);
-            addPiece(Part.BODY, body, 0, 0, BODY_FRAME_TICKS);
-            addPiece(Part.EXPLOSION, explosion, 0, 0, EXPLOSION_FRAME_TICKS);
-            this.sound = sound;
-            this.invaders = invaders;
-            this.score = score;
-            setSolid(Part.EXPLOSION, false);
-            face(Direction.E);
-            setState(State.MARCH);
-        }
-
-        /** What the invader shows and how it goes on entering each state. */
-        @Override
-        void enter(Model.State next) {
-            switch ((State) next) {
-                case GONE -> showOnly();    // nothing
-                case MARCH -> {
-                    showOnly(Part.BODY);
-                    setCellsPerMove(CELLS_PER_MOVE);
-                }
-                case EXPLODING -> {
-                    showOnly(Part.EXPLOSION);
-                    setCellsPerMove(0);
-                }
-            }
-        }
-
-        /**
-         * One tick, according to its state: on the march it looks at the edge before walking, and
-         * while it explodes it plays a note with each new frame.
-         *
-         * @return whether it has walked on this tick, which is when its step of the march sounds
-         */
-        @Override
-        boolean step(long iterations) {
-            switch ((State) state()) {
-                case MARCH -> turnAtEdge();
-                case EXPLODING -> {
-                    if (stateTicks() % EXPLOSION_FRAME_TICKS == 0) {
-                        blop.playNext(sound);
-                    }
-                }
-                case GONE -> { }    // nothing
-            }
-            return super.step(iterations) && state() == State.MARCH;
-        }
-
-        /**
-         * If moving on would leave the invader within one sprite of the edge, it turns around and
-         * orders every invader to do the same. The order comes before anybody moves on that tick,
-         * so all of them turn together.
-         */
-        private void turnAtEdge() {
-            int margin = 2 * radius();
-            double here = ((Model) this).column;
-            boolean blocked = switch (direction()) {
-                case E -> here + CELLS_PER_MOVE > cells.columns() - margin;
-                case W -> here - CELLS_PER_MOVE < margin;
-                default -> false;
-            };
-            if (!blocked) {
-                return;
-            }
-            Direction turned = direction().opposite();
-            for (Invader invader : invaders) {
-                invader.face(turned);
-            }
-        }
-    }
-
-    /** The horned invader, in yellow. */
-    static final class Invader1 extends Invader {
-        Invader1(CellGrid cells, Sound sound, List<Invader> invaders) {
-            super(cells, SpriteBuilder.invader(0, SCALE), SpriteBuilder.explosion(0, SCALE), sound, invaders,
-                    10);
-        }
-    }
-
-    /** The long-armed invader, in orange. */
-    static final class Invader2 extends Invader {
-        Invader2(CellGrid cells, Sound sound, List<Invader> invaders) {
-            super(cells, SpriteBuilder.invader(1, SCALE), SpriteBuilder.explosion(1, SCALE), sound, invaders,
-                    10);
-        }
-    }
-
-    /** The dancing invader, in magenta. */
-    static final class Invader3 extends Invader {
-        Invader3(CellGrid cells, Sound sound, List<Invader> invaders) {
-            super(cells, SpriteBuilder.invader(2, SCALE), SpriteBuilder.explosion(2, SCALE), sound, invaders,
-                    10);
-        }
-    }
-
-    /** The crab invader, in light sky blue. */
-    static final class Invader4 extends Invader {
-        Invader4(CellGrid cells, Sound sound, List<Invader> invaders) {
-            super(cells, SpriteBuilder.invader(3, SCALE), SpriteBuilder.explosion(3, SCALE), sound, invaders,
-                    10);
-        }
-    }
-
-    /** The one-eyed walker invader, in lime. */
-    static final class Invader5 extends Invader {
-        Invader5(CellGrid cells, Sound sound, List<Invader> invaders) {
-            super(cells, SpriteBuilder.invader(4, SCALE), SpriteBuilder.explosion(4, SCALE), sound, invaders,
-                    10);
-        }
-    }
-
-    /** The runner invader, in red. */
-    static final class Invader6 extends Invader {
-        Invader6(CellGrid cells, Sound sound, List<Invader> invaders) {
-            super(cells, SpriteBuilder.invader(5, SCALE), SpriteBuilder.explosion(5, SCALE), sound, invaders,
-                    10);
-        }
-    }
-
-    /**
-     * A bullet of the ship: a stick that flies almost straight, faster than the ship. It is never
-     * destroyed: when it hits something or leaves the world it reloads, and it can be fired again.
-     */
-    static final class Bullet extends Model {
-        /** The only piece of the bullet. */
-        private enum Part { STICK }
-
-        /** The states of a bullet: waiting in the ship, in flight, or reloading for a second. */
-        enum State implements Model.State {
-            READY(0), FLYING(0), RELOADING(60);
-
-            private final int ticks;
-
-            State(int ticks) {
-                this.ticks = ticks;
-            }
-
-            @Override
-            public int duration() {
-                return ticks;
-            }
-
-            @Override
-            public State nextState() {
-                return READY;
-            }
-        }
-
-        /** The ship that fires it. */
-        private final Ship ship;
-
-        Bullet(Ship ship) {
-            super(ship.cells, 1, 0,    // it moves on every tick, but only once it is fired
-                    1);
-            addPiece(Part.STICK, SpriteBuilder.bullet(SCALE), 0, 0);
-            this.ship = ship;
-            setDegreesPerTurn(2);    // few, so that it goes almost straight
-            setState(State.READY);
-        }
-
-        /** Only in flight is it seen, and only what is seen collides. */
-        @Override
-        void enter(Model.State next) {
-            switch ((State) next) {
-                case READY, RELOADING -> {
-                    showOnly();    // nothing
-                    setCellsPerMove(0);
-                }
-                case FLYING -> {
-                    showOnly(Part.STICK);
-                    setCellsPerMove(3);
-                    leaveFromNose();
-                    // The values of the shot of the Asteroids arcade machine.
-                    ship.sound.slide(Instrument.LASER, 820, 110, 280);
-                }
-            }
-        }
-
-        /**
-         * It starts where the ship ends, going forwards. Near an edge that may be past it, and so on
-         * the other side of the world.
-         */
-        private void leaveFromNose() {
-            face(ship.direction());
-            int distance = ship.radius() + radius();
-            place(Math.floorMod(ship.columnAhead(distance), cells.columns()),
-                    Math.floorMod(ship.rowAhead(distance), cells.rows()));
-        }
-
-        /** A bullet that leaves the world reloads. */
-        @Override
-        boolean step(long iterations) {
-            boolean moved = super.step(iterations);
-            if (hasCrossedEdge()) {
-                setState(State.RELOADING);
-            }
-            return moved;
         }
     }
 }
