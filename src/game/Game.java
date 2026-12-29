@@ -12,17 +12,28 @@ import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCombination;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.stage.Stage;
 
-/** Window, controls and application lifecycle. */
+/**
+ * Window, controls and application lifecycle. It gives the {@link Simulation} its ticks and what the player
+ * does, and the {@link WorldRenderer} each picture to show; neither of them knows the other.
+ */
 public class Game extends Application {
     private static final int DEFAULT_WIDTH = 1200;
     private static final int DEFAULT_HEIGHT = 900;
 
     private final FrameTimer frameTimer = new FrameTimer();
     private Stage stage;
+    /** Size of the world, in cells, and of each cell, in pixels. */
+    private int columns;
+    private int rows;
+    private int cellSize;
+    /** The world, new after each reset, and the rules that run in it. */
+    private CellGrid cells;
+    private Simulation simulation;
     private WorldRenderer renderer;
     private Sound sound;
     private Keyboard keyboard;
@@ -45,7 +56,7 @@ public class Game extends Application {
         Map<String, String> parameters = getParameters().getNamed();
         int width = positiveParameter(parameters, "width", DEFAULT_WIDTH);
         int height = positiveParameter(parameters, "height", DEFAULT_HEIGHT);
-        int cellSize = positiveParameter(parameters, "cell-size", 3);
+        cellSize = positiveParameter(parameters, "cell-size", 3);
         // Cells cover the canvas whole: a side that is not a multiple of the cell size is cut
         // down to the closest multiple below it.
         width -= width % cellSize;
@@ -61,15 +72,17 @@ public class Game extends Application {
             height = DEFAULT_HEIGHT - DEFAULT_HEIGHT % cellSize;
         }
 
+        columns = width / cellSize;
+        rows = height / cellSize;
         Canvas canvas = new Canvas(width, height);
         sound = new GameSound();
         keyboard = new Keyboard();
-        renderer = new WorldRenderer(canvas.getGraphicsContext2D(), width, height, cellSize, sound, keyboard);
+        renderer = new WorldRenderer(canvas, columns, rows);
         // The shell only forwards the events; what the mouse means is the business of the rules.
-        canvas.setOnMouseMoved(event -> renderer.mouseMoved(event.getX(), event.getY()));
-        canvas.setOnMouseDragged(event -> renderer.mouseMoved(event.getX(), event.getY()));
-        canvas.setOnMousePressed(event -> renderer.mousePressed());
-        canvas.setOnMouseReleased(event -> renderer.mouseReleased());
+        canvas.setOnMouseMoved(this::moveMouse);
+        canvas.setOnMouseDragged(this::moveMouse);
+        canvas.setOnMousePressed(event -> simulation.mousePressed());
+        canvas.setOnMouseReleased(event -> simulation.mouseReleased());
 
         startButton = new Button("Start");
         pauseButton = new Button("Pause");
@@ -81,7 +94,7 @@ public class Game extends Application {
         pauseButton.setOnAction(event -> pauseAnimation());
         iterationButton.setOnAction(event -> advance());
         resetButton.setOnAction(event -> resetWorld());
-        keyboardSwitch.setOnAction(event -> renderer.setKeyboardMode(keyboardSwitch.isSelected()));
+        keyboardSwitch.setOnAction(event -> simulation.setKeyboardMode(keyboardSwitch.isSelected()));
         // Arrow keys are game keys: a focused button would swallow UP for focus
         // traversal before the scene handler ever sees it.
         for (Button button : new Button[] {startButton, pauseButton, iterationButton, resetButton}) {
@@ -109,8 +122,7 @@ public class Game extends Application {
                         tick();
                     }
                     if (ticks > 0) {
-                        renderer.paint();
-                        iterationLabel.setText("Iteration: " + iterations);
+                        paint();
                     }
                 } catch (RuntimeException exception) {
                     pauseAnimation();
@@ -118,6 +130,7 @@ public class Game extends Application {
                 }
             }
         };
+        resetWorld();
         updateControls();
         stage.setTitle("Game");
         Scene scene = new Scene(root);
@@ -208,32 +221,43 @@ public class Game extends Application {
 
     /** One simulation tick, and its count. */
     private void tick() {
-        renderer.step(iterations);
+        simulation.step(iterations);
         iterations++;
+    }
+
+    /** One picture of the current state of the world, and its iteration. */
+    private void paint() {
+        simulation.paint();
+        renderer.show(cells);
+        iterationLabel.setText("Iteration: " + iterations);
+    }
+
+    /** Tells the rules in which cell the mouse is. */
+    private void moveMouse(MouseEvent event) {
+        simulation.mouseMoved((int) (event.getX() / cellSize), (int) (event.getY() / cellSize));
     }
 
     /** One manual iteration: a single tick followed by its picture. */
     private void advance() {
         tick();
-        renderer.paint();
-        iterationLabel.setText("Iteration: " + iterations);
+        paint();
         sound.stopAll();      // a manual tick must not leave the hiss running while paused
     }
 
-    /** Throws the world away and starts the simulation over from the beginning. */
+    /** Makes a new world, throwing away the one there was, and starts the simulation from the beginning. */
     private void resetWorld() {
         iterations = 0;
         keyboard.clear();
-        renderer.reset();
-        renderer.setKeyboardMode(keyboardSwitch.isSelected());    // the new world does not know it
-        iterationLabel.setText("Iteration: " + iterations);
+        cells = new CellGrid(rows, columns);
+        simulation = new Simulation(cells, sound, keyboard);
+        simulation.setKeyboardMode(keyboardSwitch.isSelected());    // the new world does not know it
+        paint();
     }
 
     private void updateControls() {
         startButton.setDisable(running);
         pauseButton.setDisable(!running);
         iterationButton.setDisable(running);
-        iterationLabel.setText("Iteration: " + iterations);
     }
 
     @Override

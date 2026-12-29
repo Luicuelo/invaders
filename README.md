@@ -38,18 +38,18 @@ There is no build tool: the project is compiled with plain `javac` and run with
 
 All painting happens inside `CellGrid`; nothing is drawn on the canvas directly.
 
-1. `CellGrid` owns a background layer of palette indices (0–255) and a BGRA
-   framebuffer. Right joins left, so anything stamped over one of those edges
+1. `CellGrid` owns a background layer of palette indices (0–255) and a
+   picture with one colour per cell. Right joins left, so anything stamped over one of those edges
    appears on the opposite side; top and bottom are walls.
 2. Each picture is built in layers: `Simulation.paint()` calls `Entities.paint()`,
    which goes through the entities in the order of its enum `Layer`, and
    each `Entity.paint()` stamps its sprites (`stamp`) into the grid's stamped
    layer; `CellGrid.paint()` then mixes that layer over the background into the
-   framebuffer, and `Simulation.paintImages()` stamps the images over it by alpha.
-3. `WorldRenderer` uploads the framebuffer to a `WritableImage` with a single
-   `setPixels` call and draws it on the `Canvas`. It also offers drawing
-   helpers (`drawPoint`, `drawLine`, `drawRect`, `fillRect`, `drawCircle`,
-   `fillCircle`) that write palette indices into the background.
+   picture, and `Simulation.paintImages()` stamps the images over it by alpha.
+3. `WorldRenderer` copies the picture to a `WritableImage` of one pixel per cell
+   and draws it on the `Canvas`, magnified without smoothing: it is the only one that knows of pixels. `Game` owns it and the
+   `Simulation`, and neither knows the other: on each pulse it calls
+   `simulation.paint()` and then `renderer.show(cells)`.
 4. `Simulation` is the replaceable part: `step()` advances the simulation, and
    `FrameTimer` keeps it at 60 ticks per second regardless of the screen
    refresh rate (0, 1 or several ticks per pulse, capped at four).
@@ -58,10 +58,11 @@ All painting happens inside `CellGrid`; nothing is drawn on the canvas directly.
 
 | Class | What it does |
 |-------|--------------|
-| `Game` | JavaFX application: window, toolbar, animation loop |
+| `Game` | JavaFX application: window, toolbar, animation loop; it makes the world and sends what the player does to the rules |
 | `Keyboard` | The keys held down right now; the shell translates the toolkit's keys into its own |
-| `WorldRenderer` | Flushes the framebuffer to the canvas; drawing helpers |
-| `CellGrid` | Background and stamped layers, framebuffer, sprite and image stamps, wrap from side to side |
+| `WorldRenderer` | Shows the picture of a `CellGrid` on the canvas, each cell as a square block |
+| `Shapes` | Points, lines, rectangles and circles over the background of a `CellGrid`; this game does not use them |
+| `CellGrid` | Background and stamped layers, the picture they make, sprite and image stamps, wrap from side to side |
 | `Simulation` | The rules of the game, replaceable: `step()`, `paint()` |
 | `Background` | The stars behind the game, in the background layer: they go the opposite way to the ship |
 | `Scoreboard` | Score, lives, fuel and bullets left, stamped over the world with sprites |
@@ -181,8 +182,9 @@ src/
     game/
         Game.java          JavaFX application: window, toolbar, animation loop
         Keyboard.java      keys held down right now
-        WorldRenderer.java frame upload and drawing helpers
-        CellGrid.java      background, framebuffer, stamps, wrap from side to side
+        WorldRenderer.java shows the picture on the canvas, magnified
+        Shapes.java        lines, rectangles and circles over the background
+        CellGrid.java      background, stamps, picture, wrap from side to side
         Simulation.java    the rules, replaceable (a ship that hunts rows of invaders)
         Background.java    stars that go the opposite way to the ship
         Scoreboard.java    score, lives, fuel and bullets left
@@ -207,8 +209,8 @@ build/                     compiled classes and resources (generated, not versio
 ## Building your own game
 
 - Replace `Simulation`: `step(iterations)` advances the simulation,
-  `paint()` paints what the world should show. The animation loop calls
-  them through `WorldRenderer.step()` and `WorldRenderer.paint()`.
+  `paint()` paints what the world should show into the grid. The animation loop
+  of `Game` calls them.
 - Draw pictures as text in `Drawings` and add a method to `SpriteBuilder` that
   returns them ready to stamp, as `hull(scale)` and `invader(kind, scale)` do:
   call `spriteOf` with one drawing and one colour per frame, and the number of

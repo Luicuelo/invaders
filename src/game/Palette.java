@@ -53,7 +53,7 @@ enum Palette {
 
     Palette(int index, int rgb) {
         this.index = index;
-        this.bytes = new byte[CellGrid.BYTES_PER_PIXEL];
+        this.bytes = new byte[CellGrid.BYTES_PER_COLOR];
         bytes[0] = (byte) (rgb & 0xFF);          // blue
         bytes[1] = (byte) ((rgb >> 8) & 0xFF);   // green
         bytes[2] = (byte) ((rgb >> 16) & 0xFF);  // red

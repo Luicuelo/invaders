@@ -159,7 +159,7 @@ final class Images {
          * Writes the image over the cells its pixels cover, one pixel per cell, with the same edges
          * as {@link CellGrid#stamp}. A fully transparent pixel leaves the cell alone; a
          * semi-transparent one mixes its colour into the colour already painted, by its alpha; an
-         * opaque one replaces it. It goes in {@link Simulation#paintImages}.
+         * opaque one replaces it. It goes in {@code Simulation.paintImages}.
          *
          * @param cells the grid to stamp on
          * @param left  column of the grid where the first column of the image falls
@@ -169,7 +169,7 @@ final class Images {
             PixelReader reader = image.getPixelReader();
             int imageWidth = (int) image.getWidth();
             int imageHeight = (int) image.getHeight();
-            byte[] color = new byte[CellGrid.BYTES_PER_PIXEL];
+            byte[] color = new byte[CellGrid.BYTES_PER_COLOR];
             for (int row = 0; row < imageHeight; row++) {
                 for (int column = 0; column < imageWidth; column++) {
                     int argb = reader.getArgb(column, row);

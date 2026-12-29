@@ -272,13 +272,15 @@ final class Simulation {
         mouseDown = false;
     }
 
-    /** Stamps the entities, and the scoreboard on top, into the grid's layers, which paint then mixes. */
+    /** Paints the whole picture into the grid: the entities and the scoreboard over the background, and the images on top. */
     void paint() {
         entities.paint();
         scoreboard.paint(score, lives, ship.ammo(), ship.fuelLeft());
+        cells.paint();    // mixes the layers: all that has been stamped until now
+        paintImages();
     }
 
-    /** The place to stamp images, over the picture already painted. This game has none. */
-    void paintImages() {
+    /** The place to stamp images, over the picture already mixed: they have colours of their own. This game has none. */
+    private void paintImages() {
     }
 }

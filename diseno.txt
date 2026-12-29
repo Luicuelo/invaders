@@ -359,8 +359,9 @@ recorre en ese orden. Ninguna entidad pinta a otra.
      Si en la celda ya había un punto más fuerte, se queda su color y la intensidad
      pasa a ser la media de las dos.
 
-  Después paint une las tres capas, background, cells e intensities, en el
-  framebuffer, celda a celda, y vacía intensities para el cuadro siguiente.
+  Después paint une las tres capas, background, cells e intensities, en
+  picture, que guarda un color por celda, y vacía intensities para el cuadro siguiente.
+  WorldRenderer dibuja picture en la pantalla ampliada: cada celda, un bloque de píxeles.
 
 stamp pregunta el tamaño a cada bitmap, así que le da igual que sean distintos.
 

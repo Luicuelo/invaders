@@ -1,15 +1,13 @@
 package game;
 
 /**
- * The picture of the world: a framebuffer of BGRA pixels, one block of {@code cellSize} by
- * {@code cellSize} pixels per cell, over layers of palette indices, one entry per cell: the
- * background, and the sprites stamped over it.
+ * The picture of the world, one colour per cell, made from layers of palette indices: the
+ * background, and the sprites stamped over it. It knows nothing of the pixels of the screen.
  *
  * <p>{@link #stamp} writes sprites into the stamped layer, one palette index and one intensity
- * per cell; {@link #paint} then mixes the background and that layer into the framebuffer, cell by
+ * per cell; {@link #paint} then mixes the background and that layer into the picture, cell by
  * cell, each cell taking the colour of the background mixed towards the colour of the sprite by
- * its intensity, and leaves the stamped layer empty for the next picture. The colour of a cell is
- * worked out once, from the layers to the pixels, which is what the canvas shows.
+ * its intensity, and leaves the stamped layer empty for the next picture.
  *
  * <p>Right joins left, so the bitmap of a sprite that lies over one of those edges is painted on both
  * sides. Top and bottom do not join: what falls past them is not painted.
@@ -17,16 +15,15 @@ package game;
 final class CellGrid {
     /** Highest intensity a cell is painted with. */
     static final int MAX_INTENSITY = 255;
-    /** Bytes per pixel of the framebuffer: one BGRA entry, as the canvas wants them. */
-    static final int BYTES_PER_PIXEL = 4;
+    /** Bytes of a colour: blue, green, red and alpha. */
+    static final int BYTES_PER_COLOR = 4;
 
     private final int rows;
     private final int columns;
-    private final int cellSize;
 
-    // background + cells × intensities ──paint()──▶ frameBuffer (BGRA) ──▶ pixelWriter.setPixels ▶ Canvas
-    /** Pixels of the picture, one BGRA entry each, as the canvas wants them. */
-    private final byte[] frameBuffer;
+    // background + cells × intensities ──paint()──▶ picture ──WorldRenderer.show()──▶ canvas
+    /** Colour of each cell, row after row, once the layers are mixed. */
+    private final byte[] picture;
     /** Palette index of each cell of the background. */
     private final byte[][] background;
     /** Palette index of the sprite stamped on each cell, until the next paint. */
@@ -34,27 +31,22 @@ final class CellGrid {
     /** Share of the stamped colour mixed over the background, from 0 (none) to 255. */
     private final byte[][] intensities;
     /** Colour of the cell being written, kept to paint cells without allocating. */
-    private final byte[] colorBuffer = new byte[BYTES_PER_PIXEL];
+    private final byte[] colorBuffer = new byte[BYTES_PER_COLOR];
 
     /**
-     * @param rows     rows of cells
-     * @param columns  columns of cells
-     * @param cellSize side of one cell in pixels
+     * @param rows    rows of cells
+     * @param columns columns of cells
      */
-    CellGrid(int rows, int columns, int cellSize) {
-        long frameWidth = (long) columns * cellSize;
-        long frameHeight = (long) rows * cellSize;
-        if (rows <= 0 || columns <= 0 || cellSize <= 0
-                || frameWidth > (long) Integer.MAX_VALUE / BYTES_PER_PIXEL / frameHeight) {
-            throw new IllegalArgumentException("The picture needs a positive size and cell size");
+    CellGrid(int rows, int columns) {
+        if (rows <= 0 || columns <= 0) {
+            throw new IllegalArgumentException("The world needs at least one cell");
         }
         this.rows = rows;
         this.columns = columns;
-        this.cellSize = cellSize;
         background = new byte[rows][columns];
         cells = new byte[rows][columns];
         intensities = new byte[rows][columns];
-        frameBuffer = new byte[(int) (frameWidth * frameHeight * BYTES_PER_PIXEL)];
+        picture = new byte[rows * columns * BYTES_PER_COLOR];
     }
 
     int rows() {
@@ -65,9 +57,9 @@ final class CellGrid {
         return columns;
     }
 
-    /** The pixels to show, already painted by the last call to {@link #paint}. */
-    byte[] frameBuffer() {
-        return frameBuffer;
+    /** The colours to show, one per cell, row after row, as the last call to {@link #paint} left them. */
+    byte[] picture() {
+        return picture;
     }
 
     /** Writes a palette index in the background: past the right edge comes the left one, and past the top or bottom, nothing. */
@@ -95,10 +87,9 @@ final class CellGrid {
     }
 
     /**
-     * Paints the picture into the framebuffer, one cell at a time: the colour of the cell is the
+     * Mixes the layers into the picture, one cell at a time: the colour of the cell is the
      * background, mixed towards the colour stamped over it by its intensity. The stamped layer is
-     * left empty for the next picture; the colour of the cell is worked out once and written into
-     * every pixel row of its block.
+     * left empty for the next picture.
      */
     void paint() {
         for (int cellY = 0; cellY < rows(); cellY++) {
@@ -108,7 +99,7 @@ final class CellGrid {
                 byte[] color = intensity == 0
                         ? backgroundColor
                         : mix(backgroundColor, 0, Palette.of(cells[cellY][cellX]).getBytes(), intensity);
-                writeBlock(cellX, cellY, color);
+                setPicture(cellX, cellY, color);
                 intensities[cellY][cellX] = 0;
             }
         }
@@ -160,7 +151,7 @@ final class CellGrid {
             return;
         }
         int column = wrapColumn(cellX);
-        writeBlock(column, cellY, fadeTowards(column, cellY, color, intensity));
+        setPicture(column, cellY, mix(picture, position(column, cellY), color, intensity));
     }
 
     /** Whether a cell is in the world, without going round it. */
@@ -179,21 +170,11 @@ final class CellGrid {
     }
 
     /**
-     * Colour of one cell of an image: the colour already painted for the cell plus the share
-     * of the distance to the colour of the pixel that the alpha still covers.
-     */
-    private byte[] fadeTowards(int cellX, int cellY, byte[] color, int intensity) {
-        int width = columns * cellSize;
-        int position = (cellY * cellSize * width + cellX * cellSize) * BYTES_PER_PIXEL;
-        return mix(frameBuffer, position, color, intensity);
-    }
-
-    /**
      * {@code colorFrom + (colorToMix - colorFrom) * intensity / MAX_INTENSITY}: how far the cell
      * travels from the colour it has to the colour being painted over it. The array returned is
      * reused by the next call, so neither the palette nor the picture is ever written to.
      *
-     * @param colorFrom  the pixel already painted, in BGRA
+     * @param colorFrom  the colour already painted, in BGRA
      * @param offset     first byte of {@code colorFrom} to read
      * @param colorToMix the colour being painted over it, in BGRA
      * @param intensity  part of the distance covered, between 0 and {@link #MAX_INTENSITY}
@@ -208,24 +189,13 @@ final class CellGrid {
         return colorBuffer;
     }
 
-    /**
-     * Expands one cell into the framebuffer as a solid block of its colour. The alpha travels
-     * with the colour, so the picture remains opaque.
-     */
-    private void writeBlock(int cellX, int cellY, byte[] color) {
-        int width = columns * cellSize;
-        int startY = cellY * cellSize;
-        int startX = cellX * cellSize;
-        int blockBytes = cellSize * BYTES_PER_PIXEL;
-        for (int y = 0; y < cellSize; y++) {
-            int position = ((startY + y) * width + startX) * BYTES_PER_PIXEL;
-            int end = position + blockBytes;
-            while (position < end) {
-                frameBuffer[position++] = color[0];
-                frameBuffer[position++] = color[1];
-                frameBuffer[position++] = color[2];
-                frameBuffer[position++] = color[3];
-            }
-        }
+    /** Writes the colour of one cell in the picture. */
+    private void setPicture(int cellX, int cellY, byte[] color) {
+        System.arraycopy(color, 0, picture, position(cellX, cellY), BYTES_PER_COLOR);
+    }
+
+    /** Where the colour of a cell starts in the picture. */
+    private int position(int cellX, int cellY) {
+        return (cellY * columns + cellX) * BYTES_PER_COLOR;
     }
 }
