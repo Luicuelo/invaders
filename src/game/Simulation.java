@@ -28,6 +28,7 @@ import game.Sound.Note;
  */
 final class Simulation {
     private final CellGrid cells;
+    private final Background background;
     private final Models models;
     private final Ship ship;
     private final List<FuelTank> fuelTanks;
@@ -57,11 +58,11 @@ final class Simulation {
         this.cells = cells;
         this.sound = sound;
         this.keyboard = keyboard;
-        cells.fill(Palette.BACKGROUND.getIndex());
         sound.stopAll();
         scoreboard = new Scoreboard(cells);
         models = new Models(cells, sound);
         ship = models.ship();
+        background = new Background(cells, ship);
         fuelTanks = models.fuelTanks();
         gameOver = models.gameOver();
         // The ship touches a fuel tank: it takes all the fuel, unless it needs none, and is shielded.
@@ -172,6 +173,7 @@ final class Simulation {
             Invader.MARCH.playNext(sound);    // they move together, so the march sounds once
         }
         ship.step(iterations);
+        background.step();
         fire(iterations);
         if (invaders.isEmpty() && lives > 0) {
             startNextLevel();

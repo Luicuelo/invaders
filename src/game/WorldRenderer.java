@@ -85,7 +85,7 @@ final class WorldRenderer {
     /** Paints one cell with the given palette index. */
     void drawPoint(int cellX, int cellY, int value) {
         requirePaletteValue(value);
-        cells.set(cellX, cellY, value);
+        cells.setBackground(cellX, cellY, value);
     }
 
     /**
@@ -103,7 +103,7 @@ final class WorldRenderer {
         int x = x0;
         int y = y0;
         while (true) {
-            cells.set(x, y, value);
+            cells.setBackground(x, y, value);
             if (x == x1 && y == y1) {
                 return;
             }
@@ -155,14 +155,14 @@ final class WorldRenderer {
         int y = 0;
         int error = 1 - radius;
         while (x >= y) {
-            cells.set(centerX + x, centerY + y, value);
-            cells.set(centerX + y, centerY + x, value);
-            cells.set(centerX - y, centerY + x, value);
-            cells.set(centerX - x, centerY + y, value);
-            cells.set(centerX - x, centerY - y, value);
-            cells.set(centerX - y, centerY - x, value);
-            cells.set(centerX + y, centerY - x, value);
-            cells.set(centerX + x, centerY - y, value);
+            cells.setBackground(centerX + x, centerY + y, value);
+            cells.setBackground(centerX + y, centerY + x, value);
+            cells.setBackground(centerX - y, centerY + x, value);
+            cells.setBackground(centerX - x, centerY + y, value);
+            cells.setBackground(centerX - x, centerY - y, value);
+            cells.setBackground(centerX - y, centerY - x, value);
+            cells.setBackground(centerX + y, centerY - x, value);
+            cells.setBackground(centerX + x, centerY - y, value);
 
             y++;
             if (error < 0) {
@@ -200,7 +200,7 @@ final class WorldRenderer {
     /** Fills one row between two columns, with the edges of {@link CellGrid}. */
     private void fillSpan(int startX, int endX, int cellY, int value) {
         for (int column = startX; column <= endX; column++) {
-            cells.set(column, cellY, value);
+            cells.setBackground(column, cellY, value);
         }
     }
 

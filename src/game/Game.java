@@ -18,8 +18,8 @@ import javafx.stage.Stage;
 
 /** Window, controls and application lifecycle. */
 public class Game extends Application {
-    private static final int DEFAULT_WIDTH = 800;
-    private static final int DEFAULT_HEIGHT = 600;
+    private static final int DEFAULT_WIDTH = 1200;
+    private static final int DEFAULT_HEIGHT = 900;
 
     private final FrameTimer frameTimer = new FrameTimer();
     private Stage stage;
@@ -45,7 +45,7 @@ public class Game extends Application {
         Map<String, String> parameters = getParameters().getNamed();
         int width = positiveParameter(parameters, "width", DEFAULT_WIDTH);
         int height = positiveParameter(parameters, "height", DEFAULT_HEIGHT);
-        int cellSize = positiveParameter(parameters, "cell-size", 2);
+        int cellSize = positiveParameter(parameters, "cell-size", 3);
         // Cells cover the canvas whole: a side that is not a multiple of the cell size is cut
         // down to the closest multiple below it.
         width -= width % cellSize;

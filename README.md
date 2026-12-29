@@ -62,6 +62,7 @@ All painting happens inside `CellGrid`; nothing is drawn on the canvas directly.
 | `WorldRenderer` | Flushes the framebuffer to the canvas; drawing helpers |
 | `CellGrid` | Background and stamped layers, framebuffer, sprite and image stamps, wrap from side to side |
 | `Simulation` | Replaceable game model: `step()`, `paint()` |
+| `Background` | The stars behind the game, in the background layer: they go the opposite way to the ship |
 | `Scoreboard` | Score, lives, fuel and bullets left, stamped over the world with sprites |
 | `Model` | A model of the world: an anchor, a direction, a speed and some pieces, each one a sprite with its relative position, the ticks of each frame and whether it is seen; a state machine of its own (`setState()` changes the state, and `enter()` and `exit()` say what happens on entering it and on leaving it); `step()` moves it when it is its turn, `paint()` paints it and `onCollision()` tells it what to do when it touches others |
 | `ModelPilot` | Takes a model to what it wants: it keeps the heading and the speed to reach, and brings the real ones closer, the heading at each turn and the speed at each move. It moves the model only in the eight directions, or at any angle |
@@ -159,16 +160,16 @@ Named parameters are appended after the main class:
 
 | Parameter     | Default | Meaning                    |
 |---------------|---------|----------------------------|
-| `--width`     | 800     | canvas width in pixels     |
-| `--height`    | 600     | canvas height in pixels    |
-| `--cell-size` | 2       | size of one cell in pixels |
+| `--width`     | 1200    | canvas width in pixels     |
+| `--height`    | 900     | canvas height in pixels    |
+| `--cell-size` | 3       | size of one cell in pixels |
 
 ```bash
 java --module-path "/path/to/javafx-sdk-21.0.8/lib" --add-modules javafx.controls,javafx.graphics,javafx.media -cp build game.Game --width=1024 --height=768 --cell-size=4
 ```
 
 Frames that would need more than 128 MB of pixels fall back to the default
-800 × 600 canvas, and invalid values fall back to their defaults with a message on
+1200 × 900 canvas, and invalid values fall back to their defaults with a message on
 standard error. A width or height that is not a multiple of the cell size is cut
 down to the closest multiple below it; a width or height below 3 pixels is invalid.
 
@@ -182,6 +183,7 @@ src/
         WorldRenderer.java frame upload and drawing helpers
         CellGrid.java      background, framebuffer, stamps, wrap from side to side
         Simulation.java    replaceable game model (a ship that hunts rows of invaders)
+        Background.java    stars that go the opposite way to the ship
         Scoreboard.java    score, lives, fuel and bullets left
         Model.java         a model: sprites, position, heading, speed, states, collisions
         ModelPilot.java    takes a model, little by little, to the heading and speed it wants

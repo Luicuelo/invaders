@@ -38,7 +38,7 @@ Contenido:
   Bitmap      Una rejilla de intensidades ya preparada para pintar: un frame
               girado a una dirección.
 
-  Celda       Un cuadrado del mundo. Con cell-size 2, son 2x2 píxeles.
+  Celda       Un cuadrado del mundo. Con cell-size 3, son 3x3 píxeles.
 
   Punto       Una división de la celda que solo existe mientras se gira.
               Cada celda tiene 4x4 = 16 puntos.

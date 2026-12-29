@@ -33,7 +33,8 @@ enum Palette {
     PLUM(20, 0xDDA0DD),
     PINK(21, 0xFFC0CB),
     MAGENTA(22, 0xFF00FF),
-    SLATEBLUE(23, 0x6A5ACD);
+    SLATEBLUE(23, 0x6A5ACD),
+    DARKGRAY(24, 0xA9A9A9);
 
     /** Palette entries addressed by their index; unnamed indices point to the background. */
     private static final Palette[] BY_INDEX = new Palette[256];

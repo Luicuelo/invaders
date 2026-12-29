@@ -1,7 +1,5 @@
 package game;
 
-import java.util.Arrays;
-
 /**
  * The picture of the world: a framebuffer of BGRA pixels, one block of {@code cellSize} by
  * {@code cellSize} pixels per cell, over layers of palette indices, one entry per cell: the
@@ -72,22 +70,27 @@ final class CellGrid {
         return frameBuffer;
     }
 
-    /** Palette index of one cell. */
-    int index(int cellX, int cellY) {
-        return background[cellY][cellX] & 0xFF;
-    }
-
-    /** Writes a palette index: past the right edge comes the left one, and past the top or bottom, nothing. */
-    void set(int cellX, int cellY, int value) {
+    /** Writes a palette index in the background: past the right edge comes the left one, and past the top or bottom, nothing. */
+    void setBackground(int cellX, int cellY, int value) {
         if (hasRow(cellY)) {
             background[cellY][wrapColumn(cellX)] = (byte) value;
         }
     }
 
-    /** Refills the whole background with one index. */
-    void fill(int value) {
-        for (byte[] row : background) {
-            Arrays.fill(row, (byte) value);
+    /**
+     * Moves the whole background: what leaves the world is lost, and what comes from outside is empty.
+     * It goes over the cells from the side they move to, so that each one is copied before another
+     * is written on it.
+     */
+    void scrollBackground(int columnsRight, int rowsDown) {
+        for (int i = 0; i < rows; i++) {
+            int y = rowsDown > 0 ? rows - 1 - i : i;
+            for (int j = 0; j < columns; j++) {
+                int x = columnsRight > 0 ? columns - 1 - j : j;
+                background[y][x] = hasCell(x - columnsRight, y - rowsDown)
+                        ? background[y - rowsDown][x - columnsRight]
+                        : 0;
+            }
         }
     }
 
