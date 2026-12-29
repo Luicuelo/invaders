@@ -3,6 +3,7 @@ package game;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * An entity of the world: some pieces, each one a sprite at a position relative to the entity's
@@ -49,11 +50,11 @@ class Entity {
     private int cellsPerMove;
     /** Takes the heading and the speed, little by little, to the ones the entity wants. */
     final EntityPilot pilot;
-    /** What to do when it touches other entities: one rule for each call to {@link #onCollision}. */
+    /** What to do when it touches others or has them near: one rule for each {@link #onCollision} or {@link #onNear}. */
     private final List<CollisionRule> collisionRules = new ArrayList<>();
 
-    /** Which entities to look for, and what to do with each one that is touched. */
-    private record CollisionRule(List<? extends Entity> others, Consumer<Entity> action) { }
+    /** Which entities to look for, which of them count, and what to do with each one that does. */
+    private record CollisionRule(List<? extends Entity> others, Predicate<Entity> counts, Consumer<Entity> action) { }
 
     /** The state it is in now, and the iteration it went into it. */
     private State state;
@@ -316,33 +317,36 @@ class Entity {
      * @param action what to do; it receives the entity that has been touched
      */
     void onCollision(List<? extends Entity> others, Consumer<Entity> action) {
-        collisionRules.add(new CollisionRule(others, action));
+        collisionRules.add(new CollisionRule(others, this::touches, action));
+    }
+
+    /**
+     * The same, with each one that is closer than some cells, even if it does not touch it. The rules
+     * are checked in the order they are added.
+     */
+    void onNear(List<? extends Entity> others, int distance, Consumer<Entity> action) {
+        collisionRules.add(new CollisionRule(others, other -> isNear(other, distance), action));
     }
 
     private void checkCollisions() {
         for (CollisionRule rule : collisionRules) {
-            for (Entity other : collisions(rule.others())) {
-                rule.action().accept(other);
-            }
+            List<? extends Entity> found = rule.others().stream()
+                    .filter(other -> other != this && rule.counts().test(other)).toList();
+            found.forEach(rule.action());
         }
     }
 
-    /** The entities of the list that this one touches now, itself apart. */
-    List<Entity> collisions(List<? extends Entity> entities) {
-        List<Entity> touched = new ArrayList<>();
-        for (Entity other : entities) {
-            if (other != this && touches(other)) {
-                touched.add(other);
-            }
-        }
-        return touched;
+    /** Whether the other is closer than some cells, from anchor to anchor. What is not seen is never near. */
+    private boolean isNear(Entity other, int distance) {
+        return other.pieces.stream().anyMatch(Piece::collides)
+                && Math.hypot(other.column - column, other.row - row) < distance;
     }
 
     /**
      * Whether this entity and the other paint the same cell. The rectangles go first: they are quick
      * to compare and leave very few pieces to look at cell by cell.
      */
-    boolean touches(Entity other) {
+    private boolean touches(Entity other) {
         for (Piece mine : pieces) {
             for (Piece theirs : other.pieces) {
                 if (mine.collides() && theirs.collides() && mine.isNear(theirs) && mine.touches(theirs)) {

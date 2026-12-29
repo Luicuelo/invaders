@@ -57,27 +57,30 @@ final class Entities {
     }
 
     /**
-     * Adds all the invaders to a list, in their places: a row of each class, one row below another, with half an
-     * invader between them.
+     * All the invaders, a row of each class, from the top one to the bottom one. They are gone until
+     * {@link #lineUp} makes them appear.
      *
-     * @param invaders where they are added
-     * @param ship     the one their bullets look for
-     * @param shields  how many shields each one has
+     * @param ship the one their bullets look for
      */
-    void addInvaders(List<Invader> invaders, Ship ship, int shields) {
-        int rows = Drawings.INVADERS.length;
-        int left = cells.columns() / (INVADERS_PER_ROW + 1);
-        int top = cells.rows() / (rows + 1);
-        for (int row = 0; row < rows; row++) {
+    List<Invader> invaders(Ship ship) {
+        List<Invader> invaders = new ArrayList<>();
+        for (int row = 0; row < Drawings.INVADERS.length; row++) {
             for (int i = 0; i < INVADERS_PER_ROW; i++) {
                 Direction side = i % 2 == 0 ? Direction.W : Direction.E;
-                Invader invader = invader(row, invaders, ship, side);
-                invader.place(left + i * invader.spacing(), top + row * invader.spacing());
-                for (int s = 0; s < shields; s++) {
-                    invader.shields.add(new Shield(invader, row, SCALE));
-                }
-                invaders.add(invader);
+                invaders.add(invader(row, invaders, ship, side));
             }
+        }
+        return invaders;
+    }
+
+    /** Makes all the invaders appear in their places: one row below another, with half an invader between them. */
+    void lineUp(List<Invader> invaders) {
+        int left = cells.columns() / (INVADERS_PER_ROW + 1);
+        int top = cells.rows() / (Drawings.INVADERS.length + 1);
+        for (int i = 0; i < invaders.size(); i++) {
+            Invader invader = invaders.get(i);
+            invader.appear(left + i % INVADERS_PER_ROW * invader.spacing(),
+                    top + i / INVADERS_PER_ROW * invader.spacing());
         }
     }
 
@@ -426,8 +429,8 @@ final class Entities {
 
     /**
      * A marching invader: it walks in the direction all invaders share. At the edge it turns them
-     * around and takes them all one row down, or up once they have reached the bottom. When it is hit, it explodes and then is gone for good. Each
-     * class of invader extends this one with its own sprite and colour.
+     * around and takes them all one row down, or up once they have reached the bottom. When it is hit, it explodes and
+     * then is gone until the next level. Each class of invader extends this one with its own sprite and colour.
      */
     static class Invader extends Entity {
         /**
@@ -479,8 +482,8 @@ final class Entities {
         private final List<Invader> invaders;
         /** Its bullets, whatever each one is doing. Each class of invader adds its own. */
         final List<InvaderBullet> bullets = new ArrayList<>();
-        /** Its shields, whatever each one is doing. */
-        final List<Shield> shields = new ArrayList<>();
+        /** It rises to stop the bullets of the ship, while it has shields left. */
+        final Shield shield;
         /** What it adds to the score of the player when it is shot down. */
         final int score;
         /**
@@ -491,18 +494,35 @@ final class Entities {
                 Note.C.hz(5), Note.G.hz(4), Note.C.hz(4));
         private final Sound sound;
 
-        private Invader(CellGrid cells, Sprite body, Sprite explosion, Sound sound, List<Invader> invaders,
+        /**
+         * @param kind     its class, from 0, the top row; see {@link Drawings#INVADERS}
+         * @param invaders the list of all the invaders
+         */
+        private Invader(CellGrid cells, int kind, Sound sound, List<Invader> invaders,
                 int scale, int score) {
             super(cells, TICKS_PER_MOVE, 4 * scale);
             stride = 4 * scale;
-            addPiece(Part.BODY, body, 0, 0, BODY_FRAME_TICKS);
-            addPiece(Part.EXPLOSION, explosion, 0, 0, EXPLOSION_FRAME_TICKS);
+            addPiece(Part.BODY, SpriteBuilder.invader(kind, scale), 0, 0, BODY_FRAME_TICKS);
+            addPiece(Part.EXPLOSION, SpriteBuilder.explosion(kind, scale), 0, 0, EXPLOSION_FRAME_TICKS);
             this.sound = sound;
             this.invaders = invaders;
             this.score = score;
             setSolid(Part.EXPLOSION, false);
+            setState(State.GONE);
+            shield = new Shield(this, kind, scale);
+        }
+
+        /** It appears in a place, as at the start of the game: marching slowly to the right, with nothing fired. */
+        void appear(int column, int row) {
+            place(column, row);
             face(Direction.E);
+            rowChange = Direction.S;
+            ticksPerMove = TICKS_PER_MOVE;
             setState(State.MARCH);
+            shield.cover();
+            for (InvaderBullet bullet : bullets) {
+                bullet.setState(InvaderBullet.State.READY);
+            }
         }
 
         /** What the invader shows and how it goes on entering each state. */
@@ -528,9 +548,7 @@ final class Entities {
          */
         @Override
         boolean step(long iterations) {
-            for (Shield shield : shields) {
-                shield.step(iterations);    // before the invader, to stop the bullets that would reach it
-            }
+            shield.step(iterations);    // before the invader, to stop the bullets that would reach it
             switch ((State) state()) {
                 case EXPLODING -> {
                     if (stateTicks() % EXPLOSION_FRAME_TICKS == 0) {
@@ -540,9 +558,7 @@ final class Entities {
                 case MARCH, GONE -> { }    // nothing else
             }
             boolean walked = super.step(iterations) && state() == State.MARCH;
-            for (Shield shield : shields) {
-                shield.cover();
-            }
+            shield.cover();
             if (walked) {
                 for (InvaderBullet bullet : bullets) {
                     bullet.tryToFire(iterations);
@@ -551,42 +567,35 @@ final class Entities {
             return walked;
         }
 
-        /** Whether something is closer to it than the next invader. */
-        boolean isNear(Entity other) {
-            return Math.hypot(other.column() - column(), other.row() - row()) < spacing();
-        }
-
         /**
-         * Raises one of the shields that are ready, unless there is one up already. The invader on the
-         * side away from the ship gives it: without that one, there is no shield.
+         * Raises its shield, if it is not up and it has any left. The invader on the side away from the
+         * ship gives it: without that one, there is no shield.
          */
         void raiseShield(Ship ship) {
             Direction side = ship.row() < row() ? Direction.S : Direction.N;
-            if (state() != State.MARCH || shields.stream().anyMatch(Shield::isUp) || !hasNeighbour(side)) {
-                return;
+            if (state() == State.MARCH && !shield.isUp() && shield.shieldsLeft > 0 && hasNeighbour(side)) {
+                shield.riseFrom(side);
             }
-            shields.stream().filter(shield -> shield.state() == Shield.State.READY).findFirst()
-                    .ifPresent(shield -> shield.riseFrom(side));
         }
 
-        /** Whether the invader of the next row, up (N) or down (S), is alive. */
+        /** Whether the invader of the next row, up (N) or down (S), is alive. It may be one step ahead or behind. */
         private boolean hasNeighbour(Direction side) {
             double nextRow = row() + side.dy() * spacing();
             return invaders.stream().anyMatch(other -> other.state() == State.MARCH
-                    && other.column() == column() && other.row() == nextRow);
+                    && Math.abs(other.column() - column()) <= stride && other.row() == nextRow);
         }
 
-        /** Shields ready to rise. */
-        int shieldsLeft() {
-            return (int) shields.stream().filter(shield -> shield.state() == Shield.State.READY).count();
+        /** How many times its shield can rise before it has to reload: the more, the harder the game. */
+        void setShieldCount(int count) {
+            shield.maxShields = count;
+            shield.shieldsLeft = count;
+            shield.setState(Shield.State.READY);
         }
 
-        /** Paints the shields under the invader, which is seen through them. */
+        /** Paints the shield under the invader, which is seen through it. */
         @Override
         void paint() {
-            for (Shield shield : shields) {
-                shield.paint();
-            }
+            shield.paint();
             super.paint();
         }
 
@@ -636,8 +645,7 @@ final class Entities {
     /** The one-eyed walker invader, in magenta. It fires a {@link VerticalMine}. */
     static final class Invader1 extends Invader {
         private Invader1(CellGrid cells, Sound sound, List<Invader> invaders, Ship ship, int scale) {
-            super(cells, SpriteBuilder.invader(0, scale), SpriteBuilder.explosion(0, scale), sound, invaders,
-                    scale, 10);
+            super(cells, 0, sound, invaders, scale, 10);
             bullets.add(new VerticalMine(this, ship, SpriteBuilder.mine(0, scale), SpriteBuilder.mineExplosion(scale)));
         }
     }
@@ -646,8 +654,7 @@ final class Entities {
     static final class Invader2 extends Invader {
         private Invader2(CellGrid cells, Sound sound, List<Invader> invaders, Ship ship, Direction side,
                 int scale) {
-            super(cells, SpriteBuilder.invader(1, scale), SpriteBuilder.explosion(1, scale), sound, invaders,
-                    scale, 15);
+            super(cells, 1, sound, invaders, scale, 15);
             bullets.add(new BarrierBullet(this, ship, side, SpriteBuilder.invaderBullet(1, scale)));
         }
     }
@@ -655,8 +662,7 @@ final class Entities {
     /** The crab invader, in light sky blue. It fires a {@link RandomBullet}. */
     static final class Invader3 extends Invader {
         private Invader3(CellGrid cells, Sound sound, List<Invader> invaders, int scale) {
-            super(cells, SpriteBuilder.invader(2, scale), SpriteBuilder.explosion(2, scale), sound, invaders,
-                    scale, 15);
+            super(cells, 2, sound, invaders, scale, 15);
             bullets.add(new RandomBullet(this, SpriteBuilder.invaderBullet(2, scale)));
         }
     }
@@ -664,8 +670,7 @@ final class Entities {
     /** The horned invader, in yellow. It fires an {@link AimedBullet}. */
     static final class Invader4 extends Invader {
         private Invader4(CellGrid cells, Sound sound, List<Invader> invaders, Ship ship, int scale) {
-            super(cells, SpriteBuilder.invader(3, scale), SpriteBuilder.explosion(3, scale), sound, invaders,
-                    scale, 20);
+            super(cells, 3, sound, invaders, scale, 20);
             bullets.add(new AimedBullet(this, ship, SpriteBuilder.invaderBullet(3, scale)));
         }
     }
@@ -674,8 +679,7 @@ final class Entities {
     static final class Invader5 extends Invader {
         private Invader5(CellGrid cells, Sound sound, List<Invader> invaders, Ship ship, Direction side,
                 int scale) {
-            super(cells, SpriteBuilder.invader(4, scale), SpriteBuilder.explosion(4, scale), sound, invaders,
-                    scale, 15);
+            super(cells, 4, sound, invaders, scale, 15);
             bullets.add(new BarrierBullet(this, ship, side, SpriteBuilder.invaderBullet(4, scale)));
         }
     }
@@ -683,8 +687,7 @@ final class Entities {
     /** The runner invader, in red. It fires a {@link DriftingMine}. */
     static final class Invader6 extends Invader {
         private Invader6(CellGrid cells, Sound sound, List<Invader> invaders, int scale) {
-            super(cells, SpriteBuilder.invader(5, scale), SpriteBuilder.explosion(5, scale), sound, invaders,
-                    scale, 10);
+            super(cells, 5, sound, invaders, scale, 10);
             bullets.add(new DriftingMine(this, SpriteBuilder.mine(5, scale), SpriteBuilder.mineExplosion(scale)));
         }
     }
@@ -771,7 +774,8 @@ final class Entities {
 
     /**
      * A shield of an invader: an oval that covers it, given with a ray by the invader above or by the
-     * one below. It stops one bullet of the ship, and then, or if nothing hits it, it has to reload.
+     * one below. Each time it rises it spends one of the shields left, even if nothing hits it, and it
+     * can stop one bullet of the ship. Each five seconds without rising it gets one back.
      */
     static final class Shield extends Entity {
         /** The pieces of the shield: they have the colour of the invader that gives it. */
@@ -782,8 +786,9 @@ final class Entities {
         private static final int RAY_FRAME_TICKS = 3;
 
         /**
-         * The states of a shield: waiting, up, seen a little longer after stopping a bullet, and
-         * reloading for five seconds. The oval grows and shrinks once while it is up, and once more when hit.
+         * The states of a shield: with all its shields, up, seen a little longer after stopping a bullet,
+         * and reloading, when it can rise too if it has any left. The oval grows and shrinks once while it
+         * is up, and once more when hit.
          */
         enum State implements Entity.State {
             READY(0), UP(4 * OVAL_FRAME_TICKS), HIT(4 * OVAL_FRAME_TICKS), RELOADING(300);
@@ -807,6 +812,10 @@ final class Entities {
 
         /** The invader it covers. */
         private final Invader invader;
+        /** The most shields it can have. */
+        private int maxShields = 2;
+        /** Times it can still rise. */
+        private int shieldsLeft = maxShields;
 
         /** @param kind class of the invader it covers, from 0, the top row */
         private Shield(Invader invader, int kind, int scale) {
@@ -842,6 +851,7 @@ final class Entities {
 
         /** Goes up, given by the invader above (N) or by the one below (S). */
         void riseFrom(Direction side) {
+            shieldsLeft--;
             setState(State.UP);
             if (side == Direction.N) {
                 showOnly(Part.OVAL_FROM_ABOVE, Part.RAY_FROM_ABOVE);
@@ -853,11 +863,18 @@ final class Entities {
         @Override
         void enter(Entity.State next) {
             switch ((State) next) {
-                case READY, RELOADING -> showOnly();    // nothing
+                case READY -> {
+                    showOnly();    // nothing
+                    shieldsLeft = Math.min(shieldsLeft + 1, maxShields);    // each reload gives one
+                    if (shieldsLeft < maxShields) {
+                        setState(State.RELOADING);
+                    }
+                }
+                case RELOADING -> showOnly();    // nothing
                 case UP -> { }    // what it shows depends on who gives it: see riseFrom
                 case HIT -> {
                     // The fewer shields left, the higher the knock: from 400 Hz with four to 800 with none.
-                    double hz = 800 - 100 * invader.shieldsLeft();
+                    double hz = 800 - 100 * shieldsLeft;
                     invader.sound.slide(Instrument.CLONK, hz, hz / 3, 100);    // it sinks at once
                 }
             }

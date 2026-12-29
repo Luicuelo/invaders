@@ -32,11 +32,9 @@ final class Simulation {
     private final Entities entities;
     private final Ship ship;
     private final List<FuelTank> fuelTanks;
-    /** Every invader, row after row, from the top one to the bottom one. */
-    private final List<Invader> invaders = new ArrayList<>();
-    /** How many there were at the start of the level. */
-    private int invadersAtStart;
-    /** The bullets of all the invaders. They are kept here to fly on when their invader is gone. */
+    /** Every invader, row after row, from the top one to the bottom one, also those that are gone. */
+    private final List<Invader> invaders;
+    /** The bullets of all the invaders, which fly on when their invader is gone. */
     private final List<InvaderBullet> invaderBullets = new ArrayList<>();
     private final Scoreboard scoreboard;
     private final GameOver gameOver;
@@ -64,6 +62,10 @@ final class Simulation {
         ship = entities.ship();
         background = new Background(cells, ship);
         fuelTanks = entities.fuelTanks();
+        invaders = entities.invaders(ship);
+        for (Invader invader : invaders) {
+            invaderBullets.addAll(invader.bullets);
+        }
         gameOver = entities.gameOver();
         // The ship touches a fuel tank: it takes all the fuel, unless it needs none, and is shielded.
         ship.onCollision(fuelTanks, hit -> {
@@ -93,21 +95,6 @@ final class Simulation {
         });
         // The bullet of an invader reaches the shield of the ship: the shield stops it.
         ship.shield.onCollision(invaderBullets, hit -> ((InvaderBullet) hit).burst());
-        startNextLevel();
-    }
-
-    /** All the invaders again, each time with one more shield: two in the first level, five at most. */
-    private void startNextLevel() {
-        level++;
-        levelSign = entities.levelSign(level);
-        Invader.MARCH.rewind();
-        ship.appear();
-        entities.addInvaders(invaders, ship, Math.min(level + 1, 5));
-        invadersAtStart = invaders.size();
-        invaderBullets.clear();
-        for (Invader invader : invaders) {
-            invaderBullets.addAll(invader.bullets);
-        }
         // A bullet of the ship reaches a mine: the mine explodes. The other bullets cannot be shot.
         for (InvaderBullet bullet : invaderBullets) {
             if (bullet instanceof Mine mine) {
@@ -117,17 +104,17 @@ final class Simulation {
                 });
             }
         }
-        // A bullet reaches a shield: the shield stops it.
+        // A bullet comes near a shield: its invader raises it, if it can. If it reaches it, the shield stops it.
         for (Invader invader : invaders) {
-            for (Shield shield : invader.shields) {
-                shield.onCollision(ship.bullets, hit -> {
-                    if (!shield.isUp()) {
-                        return;    // it has already stopped one, and is only seen
-                    }
-                    ((Bullet) hit).setState(Bullet.State.RELOADING);
-                    shield.setState(Shield.State.HIT);
-                });
-            }
+            Shield shield = invader.shield;
+            shield.onNear(ship.bullets, invader.spacing(), near -> invader.raiseShield(ship));
+            shield.onCollision(ship.bullets, hit -> {
+                if (!shield.isUp()) {
+                    return;    // it has already stopped one, and is only seen
+                }
+                ((Bullet) hit).setState(Bullet.State.RELOADING);
+                shield.setState(Shield.State.HIT);
+            });
         }
         // A bullet reaches an invader: both disappear, and the score goes up.
         for (Invader invader : invaders) {
@@ -136,6 +123,19 @@ final class Simulation {
                 ((Bullet) hit).setState(Bullet.State.RELOADING);
                 invader.setState(Invader.State.EXPLODING);
             });
+        }
+        startNextLevel();
+    }
+
+    /** All the invaders again, each time with one more shield: two in the first level, five at most. */
+    private void startNextLevel() {
+        level++;
+        levelSign = entities.levelSign(level);
+        Invader.MARCH.rewind();
+        ship.appear();
+        entities.lineUp(invaders);
+        for (Invader invader : invaders) {
+            invader.setShieldCount(Math.min(level + 1, 5));
         }
     }
 
@@ -159,7 +159,6 @@ final class Simulation {
         for (InvaderBullet bullet : invaderBullets) {
             bullet.step(iterations);
         }
-        raiseShields();
         setInvadersSpeed();
         for (Invader invader : invaders) {
             invader.turnAtEdge();
@@ -168,14 +167,13 @@ final class Simulation {
         for (Invader invader : invaders) {
             marched |= invader.step(iterations);
         }
-        invaders.removeIf(invader -> invader.state() == Invader.State.GONE);    // their explosion ended
         if (marched) {
             Invader.MARCH.playNext(sound);    // they move together, so the march sounds once
         }
         ship.step(iterations);
         background.step();
         fire(iterations);
-        if (invaders.isEmpty() && lives > 0) {
+        if (invadersLeft() == 0 && lives > 0) {
             startNextLevel();
         }
     }
@@ -235,22 +233,16 @@ final class Simulation {
         mouseMoved((int) Math.round(column), (int) Math.round(row));
     }
 
-    /** The fewer they are, the faster they go: from ten ticks between moves with all of them to four. */
-    private void setInvadersSpeed() {
-        int ticks = 4 + (Invader.TICKS_PER_MOVE - 4) * invaders.size() / invadersAtStart;    // a rule of three
-        for (Invader invader : invaders) {
-            invader.pilot.setTargetTicksPerMove(ticks);
-        }
+    /** Those that are not gone. */
+    private int invadersLeft() {
+        return (int) invaders.stream().filter(invader -> invader.state() != Invader.State.GONE).count();
     }
 
-    /** An invader with a bullet near raises a shield, if it can. */
-    private void raiseShields() {
+    /** The fewer they are, the faster they go: from ten ticks between moves with all of them to four. */
+    private void setInvadersSpeed() {
+        int ticks = 4 + (Invader.TICKS_PER_MOVE - 4) * invadersLeft() / invaders.size();    // a rule of three
         for (Invader invader : invaders) {
-            for (Bullet bullet : ship.bullets) {
-                if (bullet.state() == Bullet.State.FLYING && invader.isNear(bullet)) {
-                    invader.raiseShield(ship);
-                }
-            }
+            invader.pilot.setTargetTicksPerMove(ticks);
         }
     }
 

@@ -14,7 +14,7 @@ it hits an invader or leaves the world. The
 invaders march together in the direction all of them share: one about to get
 within a sprite of an edge turns them all around and one step down, or up once they
 have reached the bottom, and the fewer are left the faster they go; the fewer columns are left,
-the more room they have to march. Shot down, one explodes and vanishes for good:
+the more room they have to march. Shot down, one explodes and vanishes until the next level:
 it adds 10, 15 or 20 to the score, the more the harder it is, and crashing into one costs one of the three lives and makes
 the ship explode too, until it comes back to where it started, with a shield that protects it for a second. The invaders fire too,
 and each hit costs a life. From the top row to the bottom one: slow mines straight
@@ -64,15 +64,15 @@ All painting happens inside `CellGrid`; nothing is drawn on the canvas directly.
 | `Simulation` | The rules of the game, replaceable: `step()`, `paint()` |
 | `Background` | The stars behind the game, in the background layer: they go the opposite way to the ship |
 | `Scoreboard` | Score, lives, fuel and bullets left, stamped over the world with sprites |
-| `Entity` | An entity of the world: an anchor, a direction, a speed and some pieces, each one a sprite with its relative position, the ticks of each frame and whether it is seen; a state machine of its own (`setState()` changes the state, and `enter()` and `exit()` say what happens on entering it and on leaving it); `step()` moves it when it is its turn, `paint()` paints it and `onCollision()` tells it what to do when it touches others |
+| `Entity` | An entity of the world: an anchor, a direction, a speed and some pieces, each one a sprite with its relative position, the ticks of each frame and whether it is seen; a state machine of its own (`setState()` changes the state, and `enter()` and `exit()` say what happens on entering it and on leaving it); `step()` moves it when it is its turn, `paint()` paints it and `onCollision()` and `onNear()` tell it what to do when it touches others or has them near |
 | `EntityPilot` | Takes an entity to what it wants: it keeps the heading and the speed to reach, and brings the real ones closer, the heading at each turn and the speed at each move. It moves the entity only in the eight directions, or at any angle |
-| `Entities` | The factory of the entities of this game: `ship()` makes the ship with its bullets and `addInvaders()` all the invaders, already in their rows, each one at the scale `SCALE` |
+| `Entities` | The factory of the entities of this game: `ship()` makes the ship with its bullets and `invaders()` all the invaders, which `lineUp()` puts in their rows at the start of each level, each one at the scale `SCALE` |
 | `Entities.Ship`, `Entities.Invader1`…`Entities.Invader6`, `Entities.Bullet`, `Entities.AimedBullet`, `Entities.BarrierBullet`, `Entities.RandomBullet`, `Entities.DriftingMine`, `Entities.VerticalMine` | The entities of this game: each one extends `Entity` with its pieces, named in an enum, its states, and what only it can do: thrust, fire... Each invader class extends `Entities.Invader`, which marches in the direction all of them share and turns them all around at the edge, with its own sprite and colour. Each type of invader bullet extends `Entities.InvaderBullet`, with its own odds of being fired, its own way of aiming and, if it is not the normal one, its own speed; the mines share `Entities.Mine` |
 | `Entities.FuelTank` | A tank in a corner that fills up the ship when touched, and then is empty for a while |
 | `Entities.LevelSign` | The sign with the number of the level that begins |
 | `Entities.GameOver` | The words of the end, which grow while a sad scale goes down |
 | `Entities.ShipShield` | The shield that covers the ship for a second when it appears and when it refuels |
-| `Entities.Shield` | A shield of an invader, given by the one above or below, the one away from the ship: it rises when a bullet of the ship is near, stops it and reloads |
+| `Entities.Shield` | A shield of an invader, given by the one above or below, the one away from the ship: it rises when a bullet of the ship is near, stops it and reloads: a counter says how many times it can still rise |
 | `Sprite` | A picture of one or more frames (stills of its animation), stored as bitmaps: one per frame and direction, and a colour per frame. It never changes, so several entities can share it |
 | `Drawings` | The game's pictures as text: `#` is the contour and the other marks are fills with their intensity (`*` 75%, `X` 50%, `x` 25%, `.` 15%) |
 | `SpriteBuilder` | Turns the drawings into sprites; see [How a sprite is turned](#how-a-sprite-is-turned) |
@@ -231,7 +231,8 @@ build/                     compiled classes and resources (generated, not versio
   state and on leaving it, as the explosion of the ship and the invaders does; what
   it does on each tick goes in its `step()`. `onCollision(entities, action)` makes
   it look, at the end of every step, whether it touches any entity of a list, and do
-  something with it: rectangles first, then cell by cell. `setSolid()` leaves a
+  something with it: rectangles first, then cell by cell. `onNear(entities, distance, action)` does
+  the same with those that are close. `setSolid()` leaves a
   piece out, such as a flame. The animations start with the
   state: one that lasts as long as its frames, like an explosion, shows them once. `Entity.paint()` stamps
   every shown piece in the bitmap of its direction, its relative position
