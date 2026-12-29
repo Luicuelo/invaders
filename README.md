@@ -41,7 +41,8 @@ All painting happens inside `CellGrid`; nothing is drawn on the canvas directly.
 1. `CellGrid` owns a background layer of palette indices (0–255) and a BGRA
    framebuffer. Right joins left, so anything stamped over one of those edges
    appears on the opposite side; top and bottom are walls.
-2. Each picture is built in layers: `Simulation.paint()` paints its entities and
+2. Each picture is built in layers: `Simulation.paint()` calls `Entities.paint()`,
+   which goes through the entities in the order of its enum `Layer`, and
    each `Entity.paint()` stamps its sprites (`stamp`) into the grid's stamped
    layer; `CellGrid.paint()` then mixes that layer over the background into the
    framebuffer, and `Simulation.paintImages()` stamps the images over it by alpha.
@@ -66,7 +67,7 @@ All painting happens inside `CellGrid`; nothing is drawn on the canvas directly.
 | `Scoreboard` | Score, lives, fuel and bullets left, stamped over the world with sprites |
 | `Entity` | An entity of the world: an anchor, a direction, a speed and some pieces, each one a sprite with its relative position, the ticks of each frame and whether it is seen; a state machine of its own (`setState()` changes the state, and `enter()` and `exit()` say what happens on entering it and on leaving it); `step()` moves it when it is its turn, `paint()` paints it and `onCollision()` and `onNear()` tell it what to do when it touches others or has them near |
 | `EntityPilot` | Takes an entity to what it wants: it keeps the heading and the speed to reach, and brings the real ones closer, the heading at each turn and the speed at each move. It moves the entity only in the eight directions, or at any angle |
-| `Entities` | The factory of the entities of this game: `ship()` makes the ship with its bullets and `invaders()` all the invaders, which `lineUp()` puts in their rows at the start of each level, each one at the scale `SCALE` |
+| `Entities` | The factory of the entities of this game: `ship()` makes the ship with its bullets and `invaders()` all the invaders, which `lineUp()` puts in their rows at the start of each level, each one at the scale `SCALE`. It keeps what it makes in layers, and `paint()` paints them in the order of the enum `Layer` |
 | `Entities.Ship`, `Entities.Invader1`…`Entities.Invader6`, `Entities.Bullet`, `Entities.AimedBullet`, `Entities.BarrierBullet`, `Entities.RandomBullet`, `Entities.DriftingMine`, `Entities.VerticalMine` | The entities of this game: each one extends `Entity` with its pieces, named in an enum, its states, and what only it can do: thrust, fire... Each invader class extends `Entities.Invader`, which marches in the direction all of them share and turns them all around at the edge, with its own sprite and colour. Each type of invader bullet extends `Entities.InvaderBullet`, with its own odds of being fired, its own way of aiming and, if it is not the normal one, its own speed; the mines share `Entities.Mine` |
 | `Entities.FuelTank` | A tank in a corner that fills up the ship when touched, and then is empty for a while |
 | `Entities.LevelSign` | The sign with the number of the level that begins |
@@ -213,7 +214,7 @@ build/                     compiled classes and resources (generated, not versio
   call `spriteOf` with one drawing and one colour per frame, and the number of
   directions: 8, 4, or 1 for a picture that never turns.
 - Write a class that extends `Entity`, in `Entities`, for each visible thing, and a
-  method of `Entities` that makes it: how often and how
+  method of `Entities` that makes it and puts it in its `Layer`, which says what it is painted over: how often and how
   much it moves, `ticksPerMove` and `cellsPerMove`, how often and how much it
   turns, `ticksPerTurn` (1 unless given) and `degreesPerTurn` (45 unless given). `addPiece(name, sprite, x, y, frameTicks)` gives it each
   of its sprites, at a position relative to its anchor, with the ticks that each frame

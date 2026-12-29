@@ -150,6 +150,10 @@ final class Simulation {
         }
         // The ship goes before the invaders: they look for its bullets where they are going to be painted.
         ship.step(iterations);
+        if (isOver()) {
+            ship.setState(Ship.State.GONE);    // that was its last explosion
+            return;
+        }
         background.step();
         setInvadersSpeed();
         for (Invader invader : invaders) {
@@ -270,21 +274,8 @@ final class Simulation {
 
     /** Stamps the entities, and the scoreboard on top, into the grid's layers, which paint then mixes. */
     void paint() {
-        for (FuelTank tank : fuelTanks) {
-            tank.paint();
-        }
-        for (Invader invader : invaders) {
-            invader.paint();
-        }
-        for (InvaderBullet bullet : invaderBullets) {
-            bullet.paint();    // here, and not in each invader, to be over all of them
-        }
-        if (!isOver()) {
-            ship.paint();
-        }
+        entities.paint();
         scoreboard.paint(score, lives, ship.ammo(), ship.fuelLeft());
-        levelSign.paint();
-        gameOver.paint();
     }
 
     /** The place to stamp images, over the picture already painted. This game has none. */

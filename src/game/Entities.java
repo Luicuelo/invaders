@@ -1,7 +1,9 @@
 package game;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 
 import game.Sound.Instrument;
@@ -14,7 +16,8 @@ import game.Sound.Tune;
  * with a class for each type. Each one says how it looks, moves and sounds; what they have in common is in {@link Entity}.
  *
  * <p>It is also the factory that makes them: the rules ask it for the ship and the invaders, and it gives
- * them the world where they live, the sound and their scale.
+ * them the world where they live, the sound and their scale. It also keeps them in layers to paint them:
+ * see {@link Layer}.
  */
 final class Entities {
     /** Cells of a bitmap per cell of a drawing: one leaves everything as it is drawn, two doubles it. */
@@ -22,17 +25,37 @@ final class Entities {
     /** Invaders in each row; each class has its own row. */
     private static final int INVADERS_PER_ROW = 6;
 
+    /** The order of painting: each layer goes over the ones before it. */
+    private enum Layer {
+        FUEL_TANKS, INVADER_SHIELDS, INVADERS, INVADER_BULLETS, SHIP_BULLETS, SHIP_SHIELD, SHIP, LEVEL_SIGN, GAME_OVER
+    }
+
     private final CellGrid cells;
     private final Sound sound;
+    /** The entities of each layer. An EnumMap goes through its keys in the order of the enum: the order of painting. */
+    private final Map<Layer, List<? extends Entity>> layers = new EnumMap<>(Layer.class);
 
     Entities(CellGrid cells, Sound sound) {
         this.cells = cells;
         this.sound = sound;
     }
 
-    /** The ship, with its bullets. */
+    /** Paints all the entities, layer by layer. */
+    void paint() {
+        for (List<? extends Entity> layer : layers.values()) {
+            for (Entity entity : layer) {
+                entity.paint();
+            }
+        }
+    }
+
+    /** The ship, with its bullets and its shield. */
     Ship ship() {
-        return new Ship(cells, sound, SCALE);
+        Ship ship = new Ship(cells, sound, SCALE);
+        layers.put(Layer.SHIP_BULLETS, ship.bullets);
+        layers.put(Layer.SHIP_SHIELD, List.of(ship.shield));
+        layers.put(Layer.SHIP, List.of(ship));
+        return ship;
     }
 
     /** The four fuel tanks, one in each corner; the ones at the top, under the scoreboard. */
@@ -41,19 +64,25 @@ final class Entities {
         int right = cells.columns() - 12;
         int top = 31;
         int bottom = cells.rows() - 9;
-        return List.of(
+        List<FuelTank> tanks = List.of(
                 new FuelTank(cells, sound, left, top, SCALE), new FuelTank(cells, sound, right, top, SCALE),
                 new FuelTank(cells, sound, left, bottom, SCALE), new FuelTank(cells, sound, right, bottom, SCALE));
+        layers.put(Layer.FUEL_TANKS, tanks);
+        return tanks;
     }
 
-    /** The sign of a level, under the invaders. */
+    /** The sign of a level, under the invaders. It takes the place of the one before. */
     LevelSign levelSign(int level) {
-        return new LevelSign(cells, level);
+        LevelSign sign = new LevelSign(cells, level);
+        layers.put(Layer.LEVEL_SIGN, List.of(sign));
+        return sign;
     }
 
     /** The words of the end, in the middle of the screen. */
     GameOver gameOver() {
-        return new GameOver(cells, sound);
+        GameOver words = new GameOver(cells, sound);
+        layers.put(Layer.GAME_OVER, List.of(words));
+        return words;
     }
 
     /**
@@ -70,6 +99,9 @@ final class Entities {
                 invaders.add(invader(row, invaders, ship, side));
             }
         }
+        layers.put(Layer.INVADER_SHIELDS, invaders.stream().map(invader -> invader.shield).toList());
+        layers.put(Layer.INVADERS, invaders);
+        layers.put(Layer.INVADER_BULLETS, invaders.stream().flatMap(invader -> invader.bullets.stream()).toList());
         return invaders;
     }
 
@@ -118,10 +150,10 @@ final class Entities {
         private static final int FLAME_FRAME_TICKS = 2;
         private static final int EXPLOSION_FRAME_TICKS = 10;
 
-        /** The states of the ship: at rest, with the thruster on, or exploding. */
+        /** The states of the ship: at rest, with the thruster on, exploding, or gone, when the game is over. */
         enum State implements Entity.State {
             NORMAL(0), THRUSTING(0),
-            EXPLODING(Drawings.EXPLOSION.length * EXPLOSION_FRAME_TICKS);
+            EXPLODING(Drawings.EXPLOSION.length * EXPLOSION_FRAME_TICKS), GONE(0);
 
             private final int ticks;
 
@@ -213,6 +245,10 @@ final class Entities {
                     pilot.setTargetTicksPerMove(TICKS_PER_MOVE);
                     sound.play(Instrument.EXPLOSION, 600, 750);    // a low noise that dies away
                 }
+                case GONE -> {
+                    showOnly();    // nothing
+                    shield.setState(ShipShield.State.DOWN);
+                }
             }
         }
 
@@ -246,16 +282,6 @@ final class Entities {
         /** Whether something that touches it destroys it: not while it explodes or is shielded. */
         boolean canBeHit() {
             return state() != State.EXPLODING && shield.state() == ShipShield.State.DOWN;
-        }
-
-        /** Paints its bullets, and the shield under the ship, which is seen through it. */
-        @Override
-        void paint() {
-            for (Bullet bullet : bullets) {
-                bullet.paint();
-            }
-            shield.paint();
-            super.paint();
         }
 
         /**
@@ -615,13 +641,6 @@ final class Entities {
             shield.maxShields = count;
             shield.shieldsLeft = count;
             shield.setState(Shield.State.READY);
-        }
-
-        /** Paints the shield under the invader, which is seen through it. */
-        @Override
-        void paint() {
-            shield.paint();
-            super.paint();
         }
 
         /** Cells from one invader to the next, across and down: its width and half of it. */
