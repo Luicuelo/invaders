@@ -58,8 +58,9 @@ All painting happens inside `CellGrid`; nothing is drawn on the canvas directly.
 
 | Class | What it does |
 |-------|--------------|
-| `Game` | JavaFX application: window, toolbar, animation loop; it makes the world and sends what the player does to the rules |
+| `Game` | JavaFX application: window, toolbar, animation loop; it makes the world and keeps the keyboard and the mouse up to date for the rules |
 | `Keyboard` | The keys held down right now; the shell translates the toolkit's keys into its own |
+| `Mouse` | The cell where the mouse is and whether a button is held down |
 | `WorldRenderer` | Shows the picture of a `CellGrid` on the canvas, each cell as a square block |
 | `Shapes` | Points, lines, rectangles and circles over the background of a `CellGrid`; this game does not use them |
 | `CellGrid` | Background and stamped layers, the picture they make, sprite and image stamps, wrap from side to side |
@@ -182,6 +183,7 @@ src/
     game/
         Game.java          JavaFX application: window, toolbar, animation loop
         Keyboard.java      keys held down right now
+        Mouse.java         where the mouse is, and its button
         WorldRenderer.java shows the picture on the canvas, magnified
         Shapes.java        lines, rectangles and circles over the background
         CellGrid.java      background, stamps, picture, wrap from side to side

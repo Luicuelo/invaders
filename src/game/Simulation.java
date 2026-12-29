@@ -43,18 +43,15 @@ final class Simulation {
     private int lives = 3;
     private final Sound sound;
     private final Keyboard keyboard;
-    private int mouseColumn;
-    private int mouseRow;
-    private boolean mouseKnown;
-    /** Whether a mouse button is held down right now. */
-    private boolean mouseDown;
+    private final Mouse mouse;
     /** Whether the keys steer the ship, instead of the mouse. */
     private boolean keyboardMode;
 
-    Simulation(CellGrid cells, Sound sound, Keyboard keyboard) {
+    Simulation(CellGrid cells, Sound sound, Keyboard keyboard, Mouse mouse) {
         this.cells = cells;
         this.sound = sound;
         this.keyboard = keyboard;
+        this.mouse = mouse;
         sound.stopAll();
         scoreboard = new Scoreboard(cells);
         entities = new Entities(cells, sound);
@@ -194,8 +191,8 @@ final class Simulation {
             turnWithKeys(iterations);
             putMouseAhead();
         }
-        if (mouseKnown) {
-            ship.aimAt(mouseColumn, mouseRow);
+        if (mouse.isKnown()) {
+            ship.aimAt(mouse.column(), mouse.row());
         }
     }
 
@@ -217,7 +214,7 @@ final class Simulation {
             column += ahead.dx();
             row += ahead.dy();
         }
-        mouseMoved((int) Math.round(column), (int) Math.round(row));
+        mouse.moveTo((int) Math.round(column), (int) Math.round(row));
     }
 
     /** Those that are not gone. */
@@ -237,8 +234,8 @@ final class Simulation {
     private void fire(long iterations) {
         if (firing() && ship.canFire(iterations)) {
             Bullet bullet = ship.fire(iterations);
-            if (mouseKnown) {
-                bullet.pilot.aimAt(mouseColumn, mouseRow);
+            if (mouse.isKnown()) {
+                bullet.pilot.aimAt(mouse.column(), mouse.row());
                 bullet.pilot.turnAtOnce();
             }
         }
@@ -254,22 +251,7 @@ final class Simulation {
     }
 
     private boolean firing() {
-        return mouseDown || keyboard.isDown(Key.SPACE);
-    }
-
-    /** Mouse position in cells; the shell only forwards the events. */
-    void mouseMoved(int column, int row) {
-        mouseColumn = column;
-        mouseRow = row;
-        mouseKnown = true;
-    }
-
-    void mousePressed() {
-        mouseDown = true;
-    }
-
-    void mouseReleased() {
-        mouseDown = false;
+        return mouse.isDown() || keyboard.isDown(Key.SPACE);
     }
 
     /** Paints the whole picture into the grid: the entities and the scoreboard over the background, and the images on top. */

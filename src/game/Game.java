@@ -18,8 +18,9 @@ import javafx.scene.layout.HBox;
 import javafx.stage.Stage;
 
 /**
- * Window, controls and application lifecycle. It gives the {@link Simulation} its ticks and what the player
- * does, and the {@link WorldRenderer} each picture to show; neither of them knows the other.
+ * Window, controls and application lifecycle. It keeps the {@link Keyboard} and the
+ * {@link Mouse} up to date, gives the {@link Simulation} its ticks and the {@link WorldRenderer} each picture to
+ * show. The simulation and the renderer do not know each other.
  */
 public class Game extends Application {
     private static final int DEFAULT_WIDTH = 1200;
@@ -37,6 +38,7 @@ public class Game extends Application {
     private WorldRenderer renderer;
     private Sound sound;
     private Keyboard keyboard;
+    private Mouse mouse;
     private AnimationTimer animationTimer;
     private Button startButton;
     private Button pauseButton;
@@ -77,12 +79,13 @@ public class Game extends Application {
         Canvas canvas = new Canvas(width, height);
         sound = new GameSound();
         keyboard = new Keyboard();
+        mouse = new Mouse();
         renderer = new WorldRenderer(canvas, columns, rows);
-        // The shell only forwards the events; what the mouse means is the business of the rules.
+        // The shell only notes the events down; what the mouse means is the business of the rules.
         canvas.setOnMouseMoved(this::moveMouse);
         canvas.setOnMouseDragged(this::moveMouse);
-        canvas.setOnMousePressed(event -> simulation.mousePressed());
-        canvas.setOnMouseReleased(event -> simulation.mouseReleased());
+        canvas.setOnMousePressed(event -> mouse.press());
+        canvas.setOnMouseReleased(event -> mouse.release());
 
         startButton = new Button("Start");
         pauseButton = new Button("Pause");
@@ -232,9 +235,9 @@ public class Game extends Application {
         iterationLabel.setText("Iteration: " + iterations);
     }
 
-    /** Tells the rules in which cell the mouse is. */
+    /** Takes the mouse to the cell under it. */
     private void moveMouse(MouseEvent event) {
-        simulation.mouseMoved((int) (event.getX() / cellSize), (int) (event.getY() / cellSize));
+        mouse.moveTo((int) (event.getX() / cellSize), (int) (event.getY() / cellSize));
     }
 
     /** One manual iteration: a single tick followed by its picture. */
@@ -248,8 +251,9 @@ public class Game extends Application {
     private void resetWorld() {
         iterations = 0;
         keyboard.clear();
+        mouse.clear();
         cells = new CellGrid(rows, columns);
-        simulation = new Simulation(cells, sound, keyboard);
+        simulation = new Simulation(cells, sound, keyboard, mouse);
         simulation.setKeyboardMode(keyboardSwitch.isSelected());    // the new world does not know it
         paint();
     }
