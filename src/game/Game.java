@@ -10,6 +10,7 @@ import javafx.scene.canvas.Canvas;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
+import javafx.scene.input.KeyCode;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.stage.Stage;
@@ -22,6 +23,7 @@ public class Game extends Application {
     private final FrameTimer frameTimer = new FrameTimer();
     private WorldRenderer renderer;
     private Sound sound;
+    private Keyboard keyboard;
     private AnimationTimer animationTimer;
     private Button startButton;
     private Button pauseButton;
@@ -41,15 +43,25 @@ public class Game extends Application {
         int width = positiveParameter(parameters, "width", DEFAULT_WIDTH);
         int height = positiveParameter(parameters, "height", DEFAULT_HEIGHT);
         int cellSize = positiveParameter(parameters, "cell-size", 2);
+        // Cells cover the canvas whole: a side that is not a multiple of the cell size is cut
+        // down to the closest multiple below it.
+        width -= width % cellSize;
+        height -= height % cellSize;
+        if (width < 3 || height < 3) {
+            System.err.println("Dimensions are too small; using the defaults.");
+            width = DEFAULT_WIDTH - DEFAULT_WIDTH % cellSize;
+            height = DEFAULT_HEIGHT - DEFAULT_HEIGHT % cellSize;
+        }
         if ((long) width * height > 32 * 1024 * 1024) {    // 128 MB, at four bytes per pixel
             System.err.println("Dimensions are too large; using the defaults.");
-            width = DEFAULT_WIDTH;
-            height = DEFAULT_HEIGHT;
+            width = DEFAULT_WIDTH - DEFAULT_WIDTH % cellSize;
+            height = DEFAULT_HEIGHT - DEFAULT_HEIGHT % cellSize;
         }
 
         Canvas canvas = new Canvas(width, height);
         sound = new GameSound();
-        renderer = new WorldRenderer(canvas.getGraphicsContext2D(), width, height, cellSize, sound);
+        keyboard = new Keyboard();
+        renderer = new WorldRenderer(canvas.getGraphicsContext2D(), width, height, cellSize, sound, keyboard);
         // The shell only forwards the events; what the mouse means is the model's business.
         canvas.setOnMouseMoved(event -> renderer.mouseMoved(event.getX(), event.getY()));
         canvas.setOnMouseDragged(event -> renderer.mouseMoved(event.getX(), event.getY()));
@@ -112,10 +124,20 @@ public class Game extends Application {
             switch (event.getCode()) {
                 case ENTER -> startButton.fire();
                 case ESCAPE -> resetButton.fire();
-                default -> renderer.keyPressed(event.getCode());
+                default -> {
+                    Keyboard.Key key = keyOf(event.getCode());
+                    if (key != null) {
+                        keyboard.press(key);
+                    }
+                }
             }
         });
-        scene.setOnKeyReleased(event -> renderer.keyReleased(event.getCode()));
+        scene.setOnKeyReleased(event -> {
+            Keyboard.Key key = keyOf(event.getCode());
+            if (key != null) {
+                keyboard.release(key);
+            }
+        });
         stage.setScene(scene);
         stage.setResizable(false);
         stage.show();
@@ -129,6 +151,20 @@ public class Game extends Application {
             return;
         }
         scene.getStylesheets().add(style.toExternalForm());
+    }
+
+    /** Translates a key of the toolkit into the game's own; any other is left out. */
+    private static Keyboard.Key keyOf(KeyCode code) {
+        return switch (code) {
+            case W -> Keyboard.Key.W;
+            case A -> Keyboard.Key.A;
+            case D -> Keyboard.Key.D;
+            case UP -> Keyboard.Key.UP;
+            case LEFT -> Keyboard.Key.LEFT;
+            case RIGHT -> Keyboard.Key.RIGHT;
+            case SPACE -> Keyboard.Key.SPACE;
+            default -> null;
+        };
     }
 
     private static int positiveParameter(Map<String, String> parameters, String name, int fallback) {
@@ -179,6 +215,7 @@ public class Game extends Application {
     /** Throws the world away and starts the simulation over from the beginning. */
     private void resetWorld() {
         iterations = 0;
+        keyboard.clear();
         renderer.reset();
         renderer.setKeyboardMode(keyboardSwitch.isSelected());    // the new world does not know it
         iterationLabel.setText("Iteration: " + iterations);

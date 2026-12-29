@@ -65,9 +65,12 @@ final class Sprite {
         return bitmaps[bitmap][0].length;
     }
 
-    /** Colour of a frame of the animation, in BGRA. */
-    byte[] colorOf(int frame) {
-        return colors[frame].getBytes();
+    /**
+     * Colour of a bitmap: that of its frame, which is the position of the bitmap in the group of
+     * its direction, counted from the first.
+     */
+    Palette colorOf(int bitmap) {
+        return colors[bitmap % colors.length];
     }
 
     /** Intensity of one cell of one bitmap, between 0 and 255, as the picture was drawn. */

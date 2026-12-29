@@ -12,7 +12,7 @@ button or the space bar fires a bullet that follows the mouse too, but turns so
 little that it soon leaves the world. There are five bullets, and each comes back a second after
 it hits an invader or leaves the world. The
 invaders march together in the direction all of them share: one about to get
-within a sprite of an edge turns them all around and one row down, or up once they
+within a sprite of an edge turns them all around and one step down, or up once they
 have reached the bottom, and the fewer are left the faster they go; the fewer columns are left,
 the more room they have to march. Shot down, one explodes and vanishes for good:
 it adds 10, 15 or 20 to the score, the more the harder it is, and crashing into one costs one of the three lives and makes
@@ -41,10 +41,10 @@ All painting happens inside `CellGrid`; nothing is drawn on the canvas directly.
 1. `CellGrid` owns a background layer of palette indices (0–255) and a BGRA
    framebuffer. Right joins left, so anything stamped over one of those edges
    appears on the opposite side; top and bottom are walls.
-2. Each picture is built in layers: `CellGrid.paint()` writes the background,
-   then `Simulation.paint()` paints its models and each `Model.paint()` stamps
-   its sprites (`stamp`) and images (`stampImage`) on top, mixing colours by
-   intensity or alpha.
+2. Each picture is built in layers: `Simulation.paint()` paints its models and
+   each `Model.paint()` stamps its sprites (`stamp`) into the grid's stamped
+   layer; `CellGrid.paint()` then mixes that layer over the background into the
+   framebuffer, and images (`stampImage`) are stamped over it by alpha.
 3. `WorldRenderer` uploads the framebuffer to a `WritableImage` with a single
    `setPixels` call and draws it on the `Canvas`. It also offers drawing
    helpers (`drawPoint`, `drawLine`, `drawRect`, `fillRect`, `drawCircle`,
@@ -58,8 +58,9 @@ All painting happens inside `CellGrid`; nothing is drawn on the canvas directly.
 | Class | What it does |
 |-------|--------------|
 | `Game` | JavaFX application: window, toolbar, animation loop |
+| `Keyboard` | The keys held down right now; the shell translates the toolkit's keys into its own |
 | `WorldRenderer` | Flushes the framebuffer to the canvas; drawing helpers |
-| `CellGrid` | Background layer, framebuffer, sprite and image stamps, wrap from side to side |
+| `CellGrid` | Background and stamped layers, framebuffer, sprite and image stamps, wrap from side to side |
 | `Simulation` | Replaceable game model: `step()`, `paint()` |
 | `Scoreboard` | Score, lives, fuel and bullets left, stamped over the world with sprites |
 | `Model` | A model of the world: an anchor, a direction, a speed and some pieces, each one a sprite with its relative position, the ticks of each frame and whether it is seen; a state machine of its own (`setState()` changes the state, and `enter()` and `exit()` say what happens on entering it and on leaving it); `step()` moves it when it is its turn, `paint()` paints it and `onCollision()` tells it what to do when it touches others |
@@ -76,7 +77,7 @@ All painting happens inside `CellGrid`; nothing is drawn on the canvas directly.
 | `SpriteBuilder` | Turns the drawings into sprites; see [How a sprite is turned](#how-a-sprite-is-turned) |
 | `Palette` | Named colours as packed RGB, shared by model and picture, no JavaFX dependency |
 | `Direction` | The sixteen directions, with turns and opposites |
-| `Images` | Loads images from the classpath; a missing file answers `null`, never throws. Also mirrors, quarter-turn rotations and region copies, as plain pixel loops |
+| `Images` | Loads images from the classpath; a missing file answers `null`, never throws. Also mirrors, quarter-turn rotations and region copies, as plain pixel loops. Its `CellImage` holds one and stamps it on the grid, one pixel per cell |
 | `Sound` | The audio contract the rules see: clips, notes, `SILENT` |
 | `Sound.Instrument` | How a sound is: one of the four waves of the SID and its envelope (attack, decay, sustain, release) |
 | `Sound.Note` | The twelve notes and their frequency in each octave: `Note.A.hz(4)` is 440 Hz |
@@ -168,7 +169,8 @@ java --module-path "/path/to/javafx-sdk-21.0.8/lib" --add-modules javafx.control
 
 Frames that would need more than 128 MB of pixels fall back to the default
 800 × 600 canvas, and invalid values fall back to their defaults with a message on
-standard error.
+standard error. A width or height that is not a multiple of the cell size is cut
+down to the closest multiple below it; a width or height below 3 pixels is invalid.
 
 ## Project layout
 
@@ -176,6 +178,7 @@ standard error.
 src/
     game/
         Game.java          JavaFX application: window, toolbar, animation loop
+        Keyboard.java      keys held down right now
         WorldRenderer.java frame upload and drawing helpers
         CellGrid.java      background, framebuffer, stamps, wrap from side to side
         Simulation.java    replaceable game model (a ship that hunts rows of invaders)
@@ -231,8 +234,8 @@ build/                     compiled classes and resources (generated, not versio
   state: one that lasts as long as its frames, like an explosion, shows them once. `Model.paint()` stamps
   every shown piece in the bitmap of its direction, its relative position
   turned with the model.
-- Load PNGs with `Images.load` and stamp them with `CellGrid.stampImage`;
-  derive variants with its other methods (mirrors, rotations, region copies).
+- Load PNGs with `Images.load`, wrap them in `Images.CellImage` and stamp them with
+  `CellGrid.stampImage`; derive variants with its other methods (mirrors, rotations, region copies).
 - Play sounds from the rules through the `Sound` field: `play("file.wav")` for an
   audio file, `play(instrument, hz, ms)` for a note, with `Note` to name it,
   `slide(instrument, fromHz, toHz, ms)` for one that changes pitch, and `start(instrument, hz)`

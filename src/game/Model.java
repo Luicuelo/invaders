@@ -404,7 +404,7 @@ class Model {
 
         void paint() {
             if (shown) {
-                cells.stamp(sprite, bitmap(), left(), top(), sprite.colorOf(frame()), CellGrid.MAX_INTENSITY);
+                cells.stamp(sprite, bitmap(), left(), top(), CellGrid.MAX_INTENSITY);
             }
         }
 

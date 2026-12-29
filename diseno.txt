@@ -345,11 +345,15 @@ en step(). Así el juego va igual aunque la pantalla pinte más o menos veces.
      Cuanto más rápido va el modelo, más celdas por delante del ancla se pinta ese
      centro, para dar sensación de velocidad. El ancla no se mueve.
 
-  3. stamp recorre el bitmap y aplica cada intensidad al color del frame actual:
+  3. stamp recorre el bitmap y apunta cada celda en las capas estampadas: el índice
+     del color del frame actual y su intensidad.
 
        intensidad 0      no toca la celda
        intensidad 255    pone el color entero
-       intermedia        mezcla el color con lo que ya hubiera pintado
+       intermedia        mezcla el color con el fondo
+
+  Después paint une las tres capas, background, cells e intensities, en el
+  framebuffer, celda a celda, y vacía intensities para el cuadro siguiente.
 
 stamp pregunta el tamaño a cada bitmap, así que le da igual que sean distintos.
 

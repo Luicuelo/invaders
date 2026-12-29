@@ -1,12 +1,9 @@
  package game;
 
 import java.util.ArrayList;
-import java.util.EnumSet;
 import java.util.List;
-import java.util.Set;
 
-import javafx.scene.input.KeyCode;
-
+import game.Keyboard.Key;
 import game.Models.Bullet;
 import game.Models.FuelTank;
 import game.Models.GameOver;
@@ -47,7 +44,7 @@ final class Simulation {
     private int score;
     private int lives = 3;
     private final Sound sound;
-    private final Set<KeyCode> keys = EnumSet.noneOf(KeyCode.class);
+    private final Keyboard keyboard;
     private int mouseColumn;
     private int mouseRow;
     private boolean mouseKnown;
@@ -56,9 +53,10 @@ final class Simulation {
     /** Whether the keys steer the ship, instead of the mouse. */
     private boolean keyboardMode;
 
-    Simulation(CellGrid cells, Sound sound) {
+    Simulation(CellGrid cells, Sound sound, Keyboard keyboard) {
         this.cells = cells;
         this.sound = sound;
+        this.keyboard = keyboard;
         cells.fill(Palette.BACKGROUND.getIndex());
         sound.stopAll();
         scoreboard = new Scoreboard(cells);
@@ -216,9 +214,9 @@ final class Simulation {
 
     /** D or RIGHT turns the ship to the right, and A or LEFT to the left. */
     private void turnWithKeys(long iterations) {
-        if (keys.contains(KeyCode.D) || keys.contains(KeyCode.RIGHT)) {
+        if (keyboard.isDown(Key.D) || keyboard.isDown(Key.RIGHT)) {
             ship.turnTo(ship.direction().rotate(), iterations);
-        } else if (keys.contains(KeyCode.A) || keys.contains(KeyCode.LEFT)) {
+        } else if (keyboard.isDown(Key.A) || keyboard.isDown(Key.LEFT)) {
             ship.turnTo(ship.direction().antiRotate(), iterations);
         }
     }
@@ -270,21 +268,12 @@ final class Simulation {
         keyboardMode = on;
     }
 
-    /** Keys held down right now; the shell only forwards the events. */
-    void keyPressed(KeyCode key) {
-        keys.add(key);
-    }
-
-    void keyReleased(KeyCode key) {
-        keys.remove(key);
-    }
-
     private boolean thrusting() {
-        return keys.contains(KeyCode.UP) || keys.contains(KeyCode.W);
+        return keyboard.isDown(Key.UP) || keyboard.isDown(Key.W);
     }
 
     private boolean firing() {
-        return mouseDown || keys.contains(KeyCode.SPACE);
+        return mouseDown || keyboard.isDown(Key.SPACE);
     }
 
     /** Mouse position in cells; the shell only forwards the events. */
@@ -302,7 +291,7 @@ final class Simulation {
         mouseDown = false;
     }
 
-    /** Paints the models, and the scoreboard on top, over the background the grid has just painted. */
+    /** Stamps the models, and the scoreboard on top, into the grid's layers, which paint then mixes. */
     void paint() {
         for (FuelTank tank : fuelTanks) {
             tank.paint();

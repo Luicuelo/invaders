@@ -142,4 +142,48 @@ final class Images {
         }
         return rotated;
     }
+
+    /**
+     * A picture loaded as a JavaFX image that stamps itself onto a {@link CellGrid}, one pixel per
+     * cell. Keeping it outside the grid leaves the grid free of any dependency on the toolkit.
+     */
+    static final class CellImage {
+        private final Image image;
+
+        /** @param image picture to stamp, read pixel by pixel */
+        CellImage(Image image) {
+            this.image = image;
+        }
+
+        /**
+         * Writes the image over the cells its pixels cover, one pixel per cell, with the same edges
+         * as {@link CellGrid#stamp}. A fully transparent pixel leaves the cell alone; a
+         * semi-transparent one mixes its colour into the colour already painted, by its alpha; an
+         * opaque one replaces it.
+         *
+         * @param cells the grid to stamp on
+         * @param left  column of the grid where the first column of the image falls
+         * @param top   row of the grid where the first row of the image falls
+         */
+        void stamp(CellGrid cells, int left, int top) {
+            PixelReader reader = image.getPixelReader();
+            int imageWidth = (int) image.getWidth();
+            int imageHeight = (int) image.getHeight();
+            byte[] color = new byte[CellGrid.BYTES_PER_PIXEL];
+            for (int row = 0; row < imageHeight; row++) {
+                for (int column = 0; column < imageWidth; column++) {
+                    int argb = reader.getArgb(column, row);
+                    int alpha = argb >>> 24;
+                    if (alpha == 0) {
+                        continue;
+                    }
+                    color[0] = (byte) (argb & 0xFF);          // blue
+                    color[1] = (byte) ((argb >> 8) & 0xFF);   // green
+                    color[2] = (byte) ((argb >> 16) & 0xFF);  // red
+                    color[3] = (byte) 0xFF;
+                    cells.stampPixel(left + column, top + row, color, alpha);
+                }
+            }
+        }
+    }
 }

@@ -6,7 +6,6 @@ import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.image.PixelFormat;
 import javafx.scene.image.PixelWriter;
 import javafx.scene.image.WritableImage;
-import javafx.scene.input.KeyCode;
 
 /**
  * Takes the picture the {@link CellGrid} paints and the sprites the {@link Simulation} stamps
@@ -21,12 +20,15 @@ final class WorldRenderer {
     private final WritableImage frameImage;
     private final PixelWriter pixelWriter;
     private final Sound sound;
+    private final Keyboard keyboard;
     private CellGrid cells;
     private Simulation simulation;
 
-    WorldRenderer(GraphicsContext graphics, int width, int height, int cellSize, Sound sound) {
+    WorldRenderer(GraphicsContext graphics, int width, int height, int cellSize, Sound sound,
+            Keyboard keyboard) {
         this.graphics = Objects.requireNonNull(graphics, "graphics");
         this.sound = Objects.requireNonNull(sound, "sound");
+        this.keyboard = Objects.requireNonNull(keyboard, "keyboard");
         if (width <= 0 || height <= 0 || cellSize <= 0
                 || (long) width * height > Integer.MAX_VALUE / CellGrid.BYTES_PER_PIXEL) {
             throw new IllegalArgumentException("Invalid dimensions or cell size");
@@ -58,16 +60,6 @@ final class WorldRenderer {
         simulation.setKeyboardMode(on);
     }
 
-    /** Forwards a key press to the model, which decides what it means. */
-    void keyPressed(KeyCode key) {
-        simulation.keyPressed(key);
-    }
-
-    /** Forwards a key release to the model. */
-    void keyReleased(KeyCode key) {
-        simulation.keyReleased(key);
-    }
-
     /** Forwards the mouse position, in canvas pixels, to the model as cells. */
     void mouseMoved(double x, double y) {
         simulation.mouseMoved((int) (x / cellSize), (int) (y / cellSize));
@@ -85,8 +77,8 @@ final class WorldRenderer {
 
     /** Throws the world away and starts the simulation over from the beginning. */
     void reset() {
-        cells = new CellGrid(width, height, cellSize);
-        simulation = new Simulation(cells, sound);
+        cells = new CellGrid(height / cellSize, width / cellSize, cellSize);
+        simulation = new Simulation(cells, sound, keyboard);
         renderFrame();
     }
 
@@ -213,9 +205,8 @@ final class WorldRenderer {
     }
 
     private void requirePaletteValue(int value) {
-        if (value < 0 || value >= Palette.MATRIX.length) {
-            throw new IllegalArgumentException(
-                    "Palette index must be between 0 and " + (Palette.MATRIX.length - 1));
+        if (value < 0 || value > 0xFF) {
+            throw new IllegalArgumentException("Palette index must be between 0 and 255");
         }
     }
 
@@ -232,8 +223,9 @@ final class WorldRenderer {
     }
 
     private void renderFrame() {
-        cells.paint();
+        // The models stamp their pieces into the grid's layers; painting the grid mixes them.
         simulation.paint();
+        cells.paint();
         pixelWriter.setPixels(0, 0, width, height, PixelFormat.getByteBgraInstance(), cells.frameBuffer(), 0,
                 width * CellGrid.BYTES_PER_PIXEL);
         present();

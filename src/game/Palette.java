@@ -1,7 +1,9 @@
 package game;
 
+import java.util.Arrays;
+
 /**
- * Named colours of the world, each one bound to a fixed index of the matrix. They are the familiar
+ * Named colours of the world, each one bound to a fixed index. They are the familiar
  * named colours (red, lime, dark goldenrod...), written here as packed RGB so that the engine carries
  * no dependency on the graphics toolkit: the model and the picture share this table, and only the
  * renderer needs JavaFX. The bytes of each entry are the same ones the named JavaFX colours give.
@@ -33,19 +35,17 @@ enum Palette {
     MAGENTA(22, 0xFF00FF),
     SLATEBLUE(23, 0x6A5ACD);
 
-    /** The matrix the cells index: {@link CellGrid#BYTES_PER_PIXEL} bytes per entry. */
-    static final byte[][] MATRIX = new byte[256][CellGrid.BYTES_PER_PIXEL];
+    /** Palette entries addressed by their index; unnamed indices point to the background. */
+    private static final Palette[] BY_INDEX = new Palette[256];
 
     static {
-        for (int index = 0; index < MATRIX.length; index++) {
-            MATRIX[index] = BACKGROUND.bytes;   // unnamed indices show the background colour
-        }
+        Arrays.fill(BY_INDEX, BACKGROUND);
         for (Palette color : values()) {
-            MATRIX[color.index] = color.bytes;
+            BY_INDEX[color.index] = color;
         }
     }
 
-    /** Index of the colour in the matrix. */
+    /** Index of the colour: 0, 1, 2... */
     private final int index;
     /** The colour as BGRA bytes. */
     private final byte[] bytes;
@@ -59,7 +59,12 @@ enum Palette {
         bytes[3] = (byte) 0xFF;                  // the alpha is always opaque
     }
 
-    /** Index of the colour in the matrix: 0, 1, 2... */
+    /** The colour an index names; indices without a name give the background. */
+    static Palette of(int index) {
+        return BY_INDEX[index & 0xFF];
+    }
+
+    /** Index of the colour: 0, 1, 2... */
     int getIndex() {
         return index;
     }

@@ -622,13 +622,13 @@ final class Models {
 
         /** Whether it cannot change row any more: the first row and the last one are left free. */
         private boolean isInLastRow() {
-            double next = row() + rowChange.dy() * spacing();
+            double next = row() + rowChange.dy() * stride;
             return state() == State.MARCH && (next < spacing() || next > cells.rows() - spacing());
         }
 
         private void changeRow() {
             if (state() == State.MARCH) {
-                place((int) column(), (int) (row() + rowChange.dy() * spacing()));
+                place((int) column(), (int) (row() + rowChange.dy() * stride));
             }
         }
     }

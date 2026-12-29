@@ -41,7 +41,7 @@ final class Scoreboard {
         int left = (cells.columns() - 60) / 2;
         for (int i = 0; i < 60; i++) {
             int intensity = i < fuel * 60 ? CellGrid.MAX_INTENSITY : CellGrid.MAX_INTENSITY / 4;
-            cells.stamp(fuelBar, 0, left + i, MARGIN + 16, fuelBar.colorOf(0), intensity);
+            cells.stamp(fuelBar, 0, left + i, MARGIN + 16, intensity);
         }
     }
 
@@ -55,7 +55,6 @@ final class Scoreboard {
     }
 
     private void stamp(Sprite sprite, int frame, int left) {
-        cells.stamp(sprite, sprite.bitmapOf(Direction.N, frame), left, MARGIN,
-                sprite.colorOf(frame), CellGrid.MAX_INTENSITY);
+        cells.stamp(sprite, sprite.bitmapOf(Direction.N, frame), left, MARGIN, CellGrid.MAX_INTENSITY);
     }
 }
