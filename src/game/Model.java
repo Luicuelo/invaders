@@ -34,7 +34,7 @@ class Model {
     /** Anchor of the model in the grid. It can lie between two cells: it is painted in the nearest. */
     private double column;
     private double row;
-    /** Whether the last move took the anchor past an edge of the world. */
+    /** Whether the last move took the model to an edge of the world, any of the four. */
     private boolean crossedEdge;
     /**
      * Where the model goes, in degrees clockwise from north. It is painted facing the closest of
@@ -197,9 +197,9 @@ class Model {
     }
 
     /**
-     * Moves the anchor along the heading, over the closed world: past one edge it comes back in on
-     * the opposite one. The longer of its two axes advances {@code cellsPerMove}, so on a diagonal
-     * both do.
+     * Moves the anchor along the heading. Past the right edge it comes back in on the left one, and
+     * the other way round; at the top and the bottom it stops. The longer of its two axes
+     * advances {@code cellsPerMove}, so on a diagonal both do.
      */
     private void move() {
         double dx = Math.sin(Math.toRadians(heading));
@@ -207,8 +207,8 @@ class Model {
         double longer = Math.max(Math.abs(dx), Math.abs(dy));
         double nextColumn = column + thousandths(dx / longer) * cellsPerMove;
         double nextRow = row + thousandths(dy / longer) * cellsPerMove;
-        column = wrap(nextColumn, cells.columns());
-        row = wrap(nextRow, cells.rows());
+        column = wrapColumn(nextColumn);
+        row = keepInside(nextRow);
         crossedEdge = column != nextColumn || row != nextRow;
     }
 
@@ -217,11 +217,16 @@ class Model {
         return Math.round(value * 1000) / 1000.0;
     }
 
-    private static double wrap(double position, int size) {
+    private double wrapColumn(double position) {
         if (position < 0) {
-            return position + size;
+            return position + cells.columns();
         }
-        return position < size ? position : position - size;
+        return position < cells.columns() ? position : position - cells.columns();
+    }
+
+    /** The closest row where the whole model fits between the top and the bottom. */
+    private double keepInside(double position) {
+        return Math.max(radius(), Math.min(position, cells.rows() - 1 - radius()));
     }
 
     boolean hasCrossedEdge() {
@@ -272,9 +277,9 @@ class Model {
         return columnAhead(0);
     }
 
-    /** Row where the model is seen: its anchor plus the lead. */
+    /** Row where the model is seen: its anchor plus the lead, without leaving the world. */
     int paintedRow() {
-        return rowAhead(0);
+        return (int) keepInside(rowAhead(0));
     }
 
     /** Column of the point some cells in front of the place where the model is seen. */
@@ -349,11 +354,12 @@ class Model {
     }
 
     /**
-     * Cells from one position to another by the shorter way round the closed world: negative to
-     * the left or up. Two models on opposite edges are close to each other.
+     * Cells from one column to another by the shorter way round the world: negative to the left. Two
+     * models on the left and right edges are close to each other.
      */
-    private static int shortWay(int from, int to, int size) {
-        return Math.floorMod(to - from + size / 2, size) - size / 2;
+    private int shortWay(int from, int to) {
+        int columns = cells.columns();
+        return Math.floorMod(to - from + columns / 2, columns) - columns / 2;
     }
 
     /**
@@ -432,15 +438,15 @@ class Model {
 
         /** Whether its rectangle overlaps that of a piece of another model. */
         boolean isNear(Piece other) {
-            int dx = shortWay(left(), other.left(), cells.columns());
-            int dy = shortWay(top(), other.top(), cells.rows());
+            int dx = shortWay(left(), other.left());
+            int dy = other.top() - top();
             return dx < width() && dx + other.width() > 0 && dy < height() && dy + other.height() > 0;
         }
 
         /** Whether both paint the same cell. It looks only at the cells that both rectangles share. */
         boolean touches(Piece other) {
-            int dx = shortWay(left(), other.left(), cells.columns());
-            int dy = shortWay(top(), other.top(), cells.rows());
+            int dx = shortWay(left(), other.left());
+            int dy = other.top() - top();
             int right = Math.min(width(), dx + other.width());
             int bottom = Math.min(height(), dy + other.height());
             for (int y = Math.max(0, dy); y < bottom; y++) {

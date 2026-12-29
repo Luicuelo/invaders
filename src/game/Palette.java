@@ -30,7 +30,8 @@ enum Palette {
     PURPLE(19, 0x800080),
     PLUM(20, 0xDDA0DD),
     PINK(21, 0xFFC0CB),
-    MAGENTA(22, 0xFF00FF);
+    MAGENTA(22, 0xFF00FF),
+    SLATEBLUE(23, 0x6A5ACD);
 
     /** The matrix the cells index: {@link CellGrid#BYTES_PER_PIXEL} bytes per entry. */
     static final byte[][] MATRIX = new byte[256][CellGrid.BYTES_PER_PIXEL];

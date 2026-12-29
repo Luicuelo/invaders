@@ -10,7 +10,7 @@ import game.Sound.Tune;
 
 /**
  * The things of this game, to be replaced when building another one: {@link Ship}, {@link Invader}
- * with its classes {@link Invader1} to {@link Invader6}, {@link Bullet}, and {@link InvaderBullet}
+ * with its classes {@link Invader1} to {@link Invader6}, {@link Shield}, {@link Bullet}, and {@link InvaderBullet}
  * with a class for each type. Each one says how it looks, moves and sounds; what they have in common is in {@link Model}.
  *
  * <p>It is also the factory that makes them: the rules ask it for the ship and the invaders, and it gives
@@ -20,7 +20,7 @@ final class Models {
     /** Cells of a bitmap per cell of a drawing: one leaves everything as it is drawn, two doubles it. */
     private static final int SCALE = 1;
     /** Invaders in each row; each class has its own row. */
-    private static final int INVADERS_PER_ROW = 5;
+    private static final int INVADERS_PER_ROW = 6;
 
     private final CellGrid cells;
     private final Sound sound;
@@ -35,11 +35,22 @@ final class Models {
         return new Ship(cells, sound, SCALE);
     }
 
+    /** The four fuel tanks, one in each corner; the ones at the top, under the scoreboard. */
+    List<FuelTank> fuelTanks() {
+        int left = 12;
+        int right = cells.columns() - 12;
+        int top = 31;
+        int bottom = cells.rows() - 9;
+        return List.of(
+                new FuelTank(cells, sound, left, top, SCALE), new FuelTank(cells, sound, right, top, SCALE),
+                new FuelTank(cells, sound, left, bottom, SCALE), new FuelTank(cells, sound, right, bottom, SCALE));
+    }
+
     /**
      * All the invaders, in their places: a row of each class, one row below another, with half an
      * invader between them.
      *
-     * @param ship the one their bullets aim at
+     * @param ship the one their bullets look for
      */
     List<Invader> invaders(Ship ship) {
         List<Invader> invaders = new ArrayList<>();
@@ -48,9 +59,12 @@ final class Models {
         int top = cells.rows() / (rows + 1);
         for (int row = 0; row < rows; row++) {
             for (int i = 0; i < INVADERS_PER_ROW; i++) {
-                Invader invader = invader(row, invaders, ship);
-                int spacing = 3 * invader.radius();    // its width and half of it
-                invader.place(left + i * spacing, top + row * spacing);
+                Direction side = i % 2 == 0 ? Direction.W : Direction.E;
+                Invader invader = invader(row, invaders, ship, side);
+                invader.place(left + i * invader.spacing(), top + row * invader.spacing());
+                for (int s = 0; s < 5; s++) {
+                    invader.shields.add(new Shield(invader, row, SCALE));
+                }
                 invaders.add(invader);
             }
         }
@@ -62,15 +76,16 @@ final class Models {
      *
      * @param kind     its class, from 0, the top row; see {@link Drawings#INVADERS}
      * @param invaders the list of all of them, which turn around together
-     * @param ship     the one its bullets aim at
+     * @param ship     the one its bullets look for
+     * @param side     where it fires if it is one of those that make a barrier: E or W
      */
-    private Invader invader(int kind, List<Invader> invaders, Ship ship) {
+    private Invader invader(int kind, List<Invader> invaders, Ship ship, Direction side) {
         return switch (kind) {
             case 0 -> new Invader1(cells, sound, invaders, ship, SCALE);
-            case 1 -> new Invader2(cells, sound, invaders, SCALE);
+            case 1 -> new Invader2(cells, sound, invaders, ship, side, SCALE);
             case 2 -> new Invader3(cells, sound, invaders, SCALE);
-            case 3 -> new Invader4(cells, sound, invaders, SCALE);
-            case 4 -> new Invader5(cells, sound, invaders, SCALE);
+            case 3 -> new Invader4(cells, sound, invaders, ship, SCALE);
+            case 4 -> new Invader5(cells, sound, invaders, ship, side, SCALE);
             case 5 -> new Invader6(cells, sound, invaders, SCALE);
             default -> throw new IllegalArgumentException("There is no invader of class " + kind);
         };
@@ -117,8 +132,15 @@ final class Models {
         /** Ticks between one turn and the next: with more, the ship feels heavier. */
         private static final int TICKS_PER_TURN = 6;
 
+        /** Full tank: the thruster burns two units a tick, three seconds, and one comes back, in six. */
+        private static final int FULL_TANK = 360;
+
         /** Its bullets, whatever each one is doing. */
         final List<Bullet> bullets = new ArrayList<>();
+        /** Units of fuel left for the thruster. */
+        private int fuel;
+        /** It protects the ship when it appears and when it refuels. */
+        final ShipShield shield;
         /** First tick when it can fire again. */
         private long nextShotTick;
         private final Sound sound;
@@ -135,11 +157,18 @@ final class Models {
             setSolid(Part.FLAME, false);
             setSolid(Part.EXPLOSION, false);
             face(Direction.E);
-            place(0, cells.rows() - 1 - radius());    // the bottom row of the screen
+            goHome();
             setState(State.NORMAL);
             for (int i = 0; i < 5; i++) {
                 bullets.add(new Bullet(this, scale));
             }
+            shield = new ShipShield(this, scale);
+        }
+
+        /** Where it appears, with the tank full: at the bottom of the screen, beside the left fuel tank. */
+        private void goHome() {
+            place(40, cells.rows() - 11);    // room for its shield, which is taller than the ship
+            refuel();
         }
 
         /** What the ship shows, how it goes and what it sounds on entering each state. */
@@ -165,13 +194,14 @@ final class Models {
             }
         }
 
-        /** On leaving the thruster its hiss stops; on leaving the explosion the ship goes home. */
+        /** On leaving the thruster its hiss stops; on leaving the explosion the ship goes home, shielded. */
         @Override
         void exit(Model.State left) {
             if (left == State.THRUSTING) {
                 sound.stop(Instrument.ENGINE);
             } else if (left == State.EXPLODING) {
-                place(0, cells.rows() - 1 - radius());
+                goHome();
+                shield.setState(ShipShield.State.UP);
             }
         }
 
@@ -179,8 +209,26 @@ final class Models {
         boolean step(long iterations) {
             if (state() == State.THRUSTING) {
                 sound.start(Instrument.ENGINE, 1500);    // on every tick: a pause silences it
+                fuel -= 2;
+            } else if (!hasFullTank()) {
+                fuel++;
             }
-            return super.step(iterations);
+            shield.step(iterations);    // before the ship, to stop what would reach it
+            boolean moved = super.step(iterations);
+            shield.cover();
+            return moved;
+        }
+
+        /** Whether something that touches it destroys it: not while it explodes or is shielded. */
+        boolean canBeHit() {
+            return state() != State.EXPLODING && shield.state() == ShipShield.State.DOWN;
+        }
+
+        /** Paints the shield under the ship, which is seen through it. */
+        @Override
+        void paint() {
+            shield.paint();
+            super.paint();
         }
 
         /** Whether it has a bullet ready and enough time has passed since the last shot. */
@@ -205,17 +253,154 @@ final class Models {
             return bullets.stream().filter(bullet -> bullet.state() == Bullet.State.READY).toList();
         }
 
-        /** Turns the thruster on or off, unless the ship is exploding. */
+        /** Turns the thruster on, if there is fuel, or off, unless the ship is exploding. */
         void thrust(boolean on) {
             if (state() != State.EXPLODING) {
-                setState(on ? State.THRUSTING : State.NORMAL);
+                setState(on && hasFuel() ? State.THRUSTING : State.NORMAL);
+            }
+        }
+
+        /** To go on it needs a drop; to start, half a second of recharge, or it would stutter when empty. */
+        private boolean hasFuel() {
+            return fuel >= (state() == State.THRUSTING ? 2 : 30);
+        }
+
+        boolean hasFullTank() {
+            return fuel == FULL_TANK;
+        }
+
+        void refuel() {
+            fuel = FULL_TANK;
+        }
+
+        /** Share of the fuel left, from 0 to 1. */
+        double fuelLeft() {
+            return (double) fuel / FULL_TANK;
+        }
+    }
+
+    /**
+     * The shield of the ship: it covers the ship for a second when it appears, so that it does not
+     * die at once, and when it refuels. Meanwhile the ship can move and fire.
+     */
+    static final class ShipShield extends Model {
+        /** The only piece of the shield. */
+        private enum Part { OVAL }
+
+        /** The states of the shield: up for a second, and down. */
+        enum State implements Model.State {
+            UP(60), DOWN(0);
+
+            private final int ticks;
+
+            State(int ticks) {
+                this.ticks = ticks;
+            }
+
+            @Override
+            public int duration() {
+                return ticks;
+            }
+
+            @Override
+            public State nextState() {
+                return DOWN;
+            }
+        }
+
+        /** The ship it covers. */
+        private final Ship ship;
+
+        private ShipShield(Ship ship, int scale) {
+            super(ship.cells, 1, 0);    // it does not move: the ship takes it along
+            this.ship = ship;
+            // Always facing north, it is painted one cell up: see Model.lead. So one cell down here.
+            addPiece(Part.OVAL, SpriteBuilder.shield(Palette.WHITE, scale), 0, 1, 5);
+            cover();
+            setState(State.UP);
+        }
+
+        /** Goes where the ship is. */
+        void cover() {
+            place(ship.paintedColumn(), ship.paintedRow());
+        }
+
+        @Override
+        void enter(Model.State next) {
+            switch ((State) next) {
+                case UP -> showOnly(Part.OVAL);
+                case DOWN -> showOnly();    // nothing
             }
         }
     }
 
     /**
-     * A marching invader: it walks in the direction all invaders share and turns them around at
-     * the edge, and when it is hit, it explodes and then is gone for good. Each
+     * A fuel tank: when the ship touches it, it fills up the ship and is left empty, very faint, for
+     * six seconds.
+     */
+    static final class FuelTank extends Model {
+        /** The pieces of the tank: only one is seen at a time. */
+        private enum Part { FULL, EMPTY }
+
+        /** The states of the tank: ready to be used, or filling up again. */
+        enum State implements Model.State {
+            FULL(0), EMPTY(360);
+
+            private final int ticks;
+
+            State(int ticks) {
+                this.ticks = ticks;
+            }
+
+            @Override
+            public int duration() {
+                return ticks;
+            }
+
+            @Override
+            public State nextState() {
+                return FULL;
+            }
+        }
+
+        /** Ticks when each bell rings after using it: closer and closer. */
+        private static final List<Long> BELL_TICKS = List.of(0L, 18L, 32L, 42L, 49L, 54L, 58L);
+        /** The bells, one note for each of those ticks, higher and higher. */
+        private final Tune bells = new Tune(Instrument.BELL, 50,
+                Note.G.hz(5), Note.C.hz(6), Note.E.hz(6), Note.G.hz(6), Note.C.hz(7), Note.E.hz(7), Note.G.hz(7));
+        private final Sound sound;
+
+        private FuelTank(CellGrid cells, Sound sound, int column, int row, int scale) {
+            super(cells, 1, 0);    // it never moves
+            this.sound = sound;
+            addPiece(Part.FULL, SpriteBuilder.fuelTank(scale), 0, 0);
+            addPiece(Part.EMPTY, SpriteBuilder.emptyFuelTank(scale), 0, 0);
+            setSolid(Part.EMPTY, false);
+            place(column, row);
+            setState(State.FULL);
+        }
+
+        @Override
+        void enter(Model.State next) {
+            switch ((State) next) {
+                case FULL -> showOnly(Part.FULL);
+                case EMPTY -> showOnly(Part.EMPTY);
+            }
+        }
+
+        /** After being used, it rings its bells. */
+        @Override
+        boolean step(long iterations) {
+            if (state() == State.EMPTY && BELL_TICKS.contains(stateTicks())) {
+                bells.playNext(sound);
+            }
+            return super.step(iterations);
+        }
+    }
+
+    /**
+     * A marching invader: it walks in the direction all invaders share. At the edge it turns them
+     * around and takes them all one row down, or up once they have reached the bottom. When it is hit, it explodes and then is gone for good. Each
      * class of invader extends this one with its own sprite and colour.
      */
     static class Invader extends Model {
@@ -230,10 +415,10 @@ final class Models {
         /** The pieces of the invader. */
         private enum Part { BODY, EXPLOSION }
 
-        /** Ticks between one step and the next. */
-        private static final int TICKS_PER_MOVE = 10;
+        /** Ticks between one step and the next while all of them are alive. */
+        static final int TICKS_PER_MOVE = 10;
 
-        /** Ticks that each frame of a piece is seen: the legs change with each step. */
+        /** Ticks that each frame of a piece is seen: at first the legs change with each step. */
         private static final int BODY_FRAME_TICKS = TICKS_PER_MOVE;
         private static final int EXPLOSION_FRAME_TICKS = 10;
 
@@ -262,10 +447,14 @@ final class Models {
 
         /** Cells of each step: four of its drawing. */
         private final int stride;
+        /** Where it goes when it changes row, the same for all: S, down, or N, up. */
+        private Direction rowChange = Direction.S;
         /** The list of all the invaders, the ones it gives the direction to when it turns. */
         private final List<Invader> invaders;
         /** Its bullets, whatever each one is doing. Each class of invader adds its own. */
         final List<InvaderBullet> bullets = new ArrayList<>();
+        /** Its shields, whatever each one is doing. */
+        final List<Shield> shields = new ArrayList<>();
         /** What it adds to the score of the player when it is shot down. */
         final int score;
         /**
@@ -307,100 +496,170 @@ final class Models {
         }
 
         /**
-         * One tick, according to its state: on the march it looks at the edge before walking, and
-         * while it explodes it plays a note with each new frame. With each step it tries to fire.
+         * One tick, according to its state: on the march it walks, and while it explodes it plays a note with each new frame. With each step it tries to fire.
          *
          * @return whether it has walked on this tick, which is when its step of the march sounds
          */
         @Override
         boolean step(long iterations) {
+            for (Shield shield : shields) {
+                shield.step(iterations);    // before the invader, to stop the bullets that would reach it
+            }
             switch ((State) state()) {
-                case MARCH -> turnAtEdge();
                 case EXPLODING -> {
                     if (stateTicks() % EXPLOSION_FRAME_TICKS == 0) {
                         blop.playNext(sound);
                     }
                 }
-                case GONE -> { }    // nothing
+                case MARCH, GONE -> { }    // nothing else
             }
             boolean walked = super.step(iterations) && state() == State.MARCH;
+            for (Shield shield : shields) {
+                shield.cover();
+            }
             if (walked) {
                 for (InvaderBullet bullet : bullets) {
-                    bullet.tryToFire();
+                    bullet.tryToFire(iterations);
                 }
             }
             return walked;
         }
 
+        /** Whether something is closer to it than the next invader. */
+        boolean isNear(Model other) {
+            return Math.hypot(other.column() - column(), other.row() - row()) < spacing();
+        }
+
         /**
-         * If moving on would leave the invader within one sprite of the edge, it turns around and
-         * orders every invader to do the same. The order comes before anybody moves on that tick,
-         * so all of them turn together.
+         * Raises one of the shields that are ready, unless there is one up already. The invader on the
+         * side away from the ship gives it: without that one, there is no shield.
          */
-        private void turnAtEdge() {
-            int margin = 2 * radius();
-            double here = column();
-            boolean blocked = switch (direction()) {
-                case E -> here + stride > cells.columns() - margin;
-                case W -> here - stride < margin;
-                default -> false;
-            };
-            if (!blocked) {
+        void raiseShield(Ship ship) {
+            Direction side = ship.row() < row() ? Direction.S : Direction.N;
+            if (state() != State.MARCH || shields.stream().anyMatch(Shield::isUp) || !hasNeighbour(side)) {
                 return;
             }
-            Direction turned = direction().opposite();
+            shields.stream().filter(shield -> shield.state() == Shield.State.READY).findFirst()
+                    .ifPresent(shield -> shield.riseFrom(side));
+        }
+
+        /** Whether the invader of the next row, up (N) or down (S), is alive. */
+        private boolean hasNeighbour(Direction side) {
+            double nextRow = row() + side.dy() * spacing();
+            return invaders.stream().anyMatch(other -> other.state() == State.MARCH
+                    && other.column() == column() && other.row() == nextRow);
+        }
+
+        /** Shields ready to rise. */
+        int shieldsLeft() {
+            return (int) shields.stream().filter(shield -> shield.state() == Shield.State.READY).count();
+        }
+
+        /** Paints the shields under the invader, which is seen through them. */
+        @Override
+        void paint() {
+            for (Shield shield : shields) {
+                shield.paint();
+            }
+            super.paint();
+        }
+
+        /** Cells from one invader to the next, across and down: its width and half of it. */
+        int spacing() {
+            return 3 * radius();
+        }
+
+        /**
+         * If moving on would leave the invader within one sprite of the edge, it orders every
+         * invader to turn around and to change row. It has to be asked to all of them before
+         * anybody moves, so that they turn together.
+         */
+        void turnAtEdge() {
+            int margin = 2 * radius();
+            boolean blocked = switch (direction()) {
+                case E -> column() + stride > cells.columns() - margin;
+                case W -> column() - stride < margin;
+                default -> false;
+            };
+            if (state() != State.MARCH || !blocked) {
+                return;
+            }
+            boolean noRowsLeft = invaders.stream().anyMatch(Invader::isInLastRow);
             for (Invader invader : invaders) {
-                invader.face(turned);
+                invader.face(invader.direction().opposite());
+                if (noRowsLeft) {
+                    invader.rowChange = invader.rowChange.opposite();
+                }
+                invader.changeRow();
+            }
+        }
+
+        /** Whether it cannot change row any more: the first row and the last one are left free. */
+        private boolean isInLastRow() {
+            double next = row() + rowChange.dy() * spacing();
+            return state() == State.MARCH && (next < spacing() || next > cells.rows() - spacing());
+        }
+
+        private void changeRow() {
+            if (state() == State.MARCH) {
+                place((int) column(), (int) row() + rowChange.dy() * spacing());
             }
         }
     }
 
-    /** The horned invader, in yellow. Its bullet is an {@link InvaderBullet1}. */
+    /** The one-eyed walker invader, in magenta. It fires a {@link VerticalMine}. */
     static final class Invader1 extends Invader {
         private Invader1(CellGrid cells, Sound sound, List<Invader> invaders, Ship ship, int scale) {
             super(cells, SpriteBuilder.invader(0, scale), SpriteBuilder.explosion(0, scale), sound, invaders,
                     scale, 10);
-            bullets.add(new InvaderBullet1(this, ship, SpriteBuilder.invaderBullet(0, scale)));
+            bullets.add(new VerticalMine(this, ship, SpriteBuilder.mine(0, scale), SpriteBuilder.mineExplosion(scale)));
         }
     }
 
-    /** The long-armed invader, in orange. */
+    /** The long-armed invader, in slate blue. It fires a {@link BarrierBullet}. */
     static final class Invader2 extends Invader {
-        private Invader2(CellGrid cells, Sound sound, List<Invader> invaders, int scale) {
+        private Invader2(CellGrid cells, Sound sound, List<Invader> invaders, Ship ship, Direction side,
+                int scale) {
             super(cells, SpriteBuilder.invader(1, scale), SpriteBuilder.explosion(1, scale), sound, invaders,
-                    scale, 10);
+                    scale, 15);
+            bullets.add(new BarrierBullet(this, ship, side, SpriteBuilder.invaderBullet(1, scale)));
         }
     }
 
-    /** The dancing invader, in magenta. */
+    /** The crab invader, in light sky blue. It fires a {@link RandomBullet}. */
     static final class Invader3 extends Invader {
         private Invader3(CellGrid cells, Sound sound, List<Invader> invaders, int scale) {
             super(cells, SpriteBuilder.invader(2, scale), SpriteBuilder.explosion(2, scale), sound, invaders,
-                    scale, 10);
+                    scale, 15);
+            bullets.add(new RandomBullet(this, SpriteBuilder.invaderBullet(2, scale)));
         }
     }
 
-    /** The crab invader, in light sky blue. */
+    /** The horned invader, in yellow. It fires an {@link AimedBullet}. */
     static final class Invader4 extends Invader {
-        private Invader4(CellGrid cells, Sound sound, List<Invader> invaders, int scale) {
+        private Invader4(CellGrid cells, Sound sound, List<Invader> invaders, Ship ship, int scale) {
             super(cells, SpriteBuilder.invader(3, scale), SpriteBuilder.explosion(3, scale), sound, invaders,
-                    scale, 10);
+                    scale, 20);
+            bullets.add(new AimedBullet(this, ship, SpriteBuilder.invaderBullet(3, scale)));
         }
     }
 
-    /** The one-eyed walker invader, in lime. */
+    /** The dancing invader, in lime. It fires a {@link BarrierBullet}. */
     static final class Invader5 extends Invader {
-        private Invader5(CellGrid cells, Sound sound, List<Invader> invaders, int scale) {
+        private Invader5(CellGrid cells, Sound sound, List<Invader> invaders, Ship ship, Direction side,
+                int scale) {
             super(cells, SpriteBuilder.invader(4, scale), SpriteBuilder.explosion(4, scale), sound, invaders,
-                    scale, 10);
+                    scale, 15);
+            bullets.add(new BarrierBullet(this, ship, side, SpriteBuilder.invaderBullet(4, scale)));
         }
     }
 
-    /** The runner invader, in red. */
+    /** The runner invader, in red. It fires a {@link DriftingMine}. */
     static final class Invader6 extends Invader {
         private Invader6(CellGrid cells, Sound sound, List<Invader> invaders, int scale) {
             super(cells, SpriteBuilder.invader(5, scale), SpriteBuilder.explosion(5, scale), sound, invaders,
                     scale, 10);
+            bullets.add(new DriftingMine(this, SpriteBuilder.mine(5, scale), SpriteBuilder.mineExplosion(scale)));
         }
     }
 
@@ -464,14 +723,13 @@ final class Models {
         }
 
         /**
-         * It starts where the ship ends, going forwards. Near an edge that may be past it, and so on
-         * the other side of the world.
+         * It starts where the ship ends, going forwards. Near the left or right edge that may be
+         * past it, and so on the other side of the world.
          */
         private void leaveFromNose() {
             face(ship.direction());
             int distance = ship.radius() + radius();
-            place(Math.floorMod(ship.columnAhead(distance), cells.columns()),
-                    Math.floorMod(ship.rowAhead(distance), cells.rows()));
+            place(Math.floorMod(ship.columnAhead(distance), cells.columns()), ship.rowAhead(distance));
         }
 
         /** A bullet that leaves the world reloads. */
@@ -486,23 +744,127 @@ final class Models {
     }
 
     /**
-     * A bullet of an invader: thicker and slower than those of the ship, and it only flies in the
-     * eight directions. The invader tries to fire it with each step, and a die decides whether it
-     * leaves. When it hits the ship or leaves the world, it can be fired again. Each type of bullet
-     * extends this one with its own die and its own way of aiming.
+     * A shield of an invader: an oval that covers it, given with a ray by the invader above or by the
+     * one below. It stops one bullet of the ship, and then, or if nothing hits it, it has to reload.
      */
-    abstract static class InvaderBullet extends Model {
-        /** The only piece of the bullet. */
-        private enum Part { STICK }
+    static final class Shield extends Model {
+        /** The pieces of the shield: they have the colour of the invader that gives it. */
+        private enum Part { OVAL_FROM_ABOVE, RAY_FROM_ABOVE, OVAL_FROM_BELOW, RAY_FROM_BELOW }
 
-        /** The states of the bullet: waiting in the invader, or in flight. */
+        /** Ticks that each frame of a piece is seen. */
+        private static final int OVAL_FRAME_TICKS = 5;
+        private static final int RAY_FRAME_TICKS = 3;
+
+        /**
+         * The states of a shield: waiting, up, seen a little longer after stopping a bullet, and
+         * reloading for five seconds. The oval grows and shrinks once while it is up, and once more when hit.
+         */
         enum State implements Model.State {
-            READY, FLYING;
+            READY(0), UP(4 * OVAL_FRAME_TICKS), HIT(4 * OVAL_FRAME_TICKS), RELOADING(300);
 
-            /** Both last until something happens. */
+            private final int ticks;
+
+            State(int ticks) {
+                this.ticks = ticks;
+            }
+
             @Override
             public int duration() {
-                return 0;
+                return ticks;
+            }
+
+            @Override
+            public State nextState() {
+                return this == RELOADING ? READY : RELOADING;
+            }
+        }
+
+        /** The invader it covers. */
+        private final Invader invader;
+
+        /** @param kind class of the invader it covers, from 0, the top row */
+        private Shield(Invader invader, int kind, int scale) {
+            super(invader.cells, 1, 0);    // it does not move: the invader takes it along
+            this.invader = invader;
+            int halfway = invader.spacing() / 2;    // to the next invader, where the ray is
+            // Always facing north, it is painted one cell up: see Model.lead. So one cell down here.
+            if (kind > 0) {
+                addPiece(Part.OVAL_FROM_ABOVE, SpriteBuilder.shield(kind - 1, scale), 0, 1, OVAL_FRAME_TICKS);
+                addPiece(Part.RAY_FROM_ABOVE, SpriteBuilder.shieldRay(kind - 1, scale), 0, 1 - halfway,
+                        RAY_FRAME_TICKS);
+                setSolid(Part.RAY_FROM_ABOVE, false);
+            }
+            if (kind < Drawings.INVADERS.length - 1) {
+                addPiece(Part.OVAL_FROM_BELOW, SpriteBuilder.shield(kind + 1, scale), 0, 1, OVAL_FRAME_TICKS);
+                addPiece(Part.RAY_FROM_BELOW, SpriteBuilder.shieldRay(kind + 1, scale), 0, 1 + halfway,
+                        RAY_FRAME_TICKS);
+                setSolid(Part.RAY_FROM_BELOW, false);
+            }
+            cover();
+            setState(State.READY);
+        }
+
+        /** Goes where its invader is. */
+        void cover() {
+            place(invader.paintedColumn(), invader.paintedRow());
+        }
+
+        /** Whether it can stop a bullet. */
+        boolean isUp() {
+            return state() == State.UP;
+        }
+
+        /** Goes up, given by the invader above (N) or by the one below (S). */
+        void riseFrom(Direction side) {
+            setState(State.UP);
+            if (side == Direction.N) {
+                showOnly(Part.OVAL_FROM_ABOVE, Part.RAY_FROM_ABOVE);
+            } else {
+                showOnly(Part.OVAL_FROM_BELOW, Part.RAY_FROM_BELOW);
+            }
+        }
+
+        @Override
+        void enter(Model.State next) {
+            switch ((State) next) {
+                case READY, RELOADING -> showOnly();    // nothing
+                case UP -> { }    // what it shows depends on who gives it: see riseFrom
+                case HIT -> {
+                    // The fewer shields left, the higher the knock: from 400 Hz with four to 800 with none.
+                    double hz = 800 - 100 * invader.shieldsLeft();
+                    invader.sound.slide(Instrument.CLONK, hz, hz / 3, 100);    // it sinks at once
+                }
+            }
+        }
+    }
+
+    /**
+     * A bullet of an invader: it only flies in the eight directions. The invader tries to fire it
+     * with each step, and a die decides whether it leaves. When it hits the ship or leaves the
+     * world, it can be fired again. Each type of bullet extends this one with its own die, its own way
+     * of aiming and, if it is not the normal one, its own speed.
+     */
+    abstract static class InvaderBullet extends Model {
+        /** The pieces of the bullet. Only the mine has an explosion. */
+        enum Part { BODY, EXPLOSION }
+
+        /** Ticks that each frame of a piece is seen. */
+        private static final int BODY_FRAME_TICKS = 15;
+        static final int EXPLOSION_FRAME_TICKS = 6;
+
+        /** The states of the bullet: waiting in the invader, in flight, or exploding, only the mine. */
+        enum State implements Model.State {
+            READY(0), FLYING(0), EXPLODING(Drawings.MINE_EXPLOSION.length * EXPLOSION_FRAME_TICKS);
+
+            private final int ticks;
+
+            State(int ticks) {
+                this.ticks = ticks;
+            }
+
+            @Override
+            public int duration() {
+                return ticks;
             }
 
             @Override
@@ -512,27 +874,47 @@ final class Models {
         }
 
         /** The invader that fires it. */
-        private final Invader invader;
+        final Invader invader;
         /** The die has this many sides, and the bullet leaves with only one of them. */
         private final int dieSides;
+        /** Cells it advances in one move, once it is fired. */
+        private final int speed;
         private final Random random = new Random();
 
-        private InvaderBullet(Invader invader, Sprite stick, int dieSides) {
-            super(invader.cells, 2, 0);    // it moves only once it is fired
+        /** A bullet with a speed of its own: {@code speed} cells every {@code ticksPerMove} ticks. */
+        private InvaderBullet(Invader invader, Sprite body, int dieSides, int speed, int ticksPerMove) {
+            super(invader.cells, ticksPerMove, 0);    // it moves only once it is fired
             this.invader = invader;
             this.dieSides = dieSides;
-            addPiece(Part.STICK, stick, 0, 0);
+            this.speed = speed;
+            addPiece(Part.BODY, body, 0, 0, BODY_FRAME_TICKS);
             setState(State.READY);
         }
 
-        /** Tells the pilot where to go, when the bullet has just left the invader. */
+        /** A bullet with the normal speed. */
+        private InvaderBullet(Invader invader, Sprite body, int dieSides) {
+            this(invader, body, dieSides, 2, 2);
+        }
+
+        /** Faces where it has to go, when it has just left the invader. */
         abstract void aim();
 
+        /** One of the ways of aiming: any of the eight directions. */
+        void faceAtRandom() {
+            Direction[] all = Direction.values();
+            face(all[random.nextInt(all.length)]);
+        }
+
         /** Rolls the die, if the bullet is ready, and fires it when the lucky side comes up. */
-        void tryToFire() {
+        void tryToFire(long iterations) {
             if (state() == State.READY && random.nextInt(dieSides) == 0) {
                 setState(State.FLYING);
             }
+        }
+
+        /** What the bullet does when it hits something: it is over, and can be fired again. */
+        void burst() {
+            setState(State.READY);
         }
 
         /** Only in flight is it seen, and only what is seen collides. */
@@ -544,12 +926,12 @@ final class Models {
                     setCellsPerMove(0);
                 }
                 case FLYING -> {
-                    showOnly(Part.STICK);
-                    setCellsPerMove(2);
+                    showOnly(Part.BODY);
+                    setCellsPerMove(speed);
                     place(invader.paintedColumn(), invader.paintedRow());
                     aim();
-                    pilot.turnAtOnce();
                 }
+                case EXPLODING -> { }    // only the mine explodes, and it says how
             }
         }
 
@@ -557,18 +939,18 @@ final class Models {
         @Override
         boolean step(long iterations) {
             boolean moved = super.step(iterations);
-            if (hasCrossedEdge()) {
+            if (moved && hasCrossedEdge()) {
                 setState(State.READY);
             }
             return moved;
         }
     }
 
-    /** It aims at the place where the ship is when it is fired, and never turns. One in eight leaves. */
-    static final class InvaderBullet1 extends InvaderBullet {
+    /** It goes to the place where the ship is when it is fired, and never turns. */
+    static final class AimedBullet extends InvaderBullet {
         private final Ship ship;
 
-        private InvaderBullet1(Invader invader, Ship ship, Sprite stick) {
+        private AimedBullet(Invader invader, Ship ship, Sprite stick) {
             super(invader, stick, 8);
             this.ship = ship;
         }
@@ -576,6 +958,124 @@ final class Models {
         @Override
         void aim() {
             pilot.aimAt(ship.paintedColumn(), ship.paintedRow());
+            pilot.turnAtOnce();
+        }
+    }
+
+    /**
+     * A piece of a barrier: when the ship is at the height of the row above or below, the whole row
+     * fires at once, some to the left and others to the right. Then it takes a while to do it again.
+     */
+    static final class BarrierBullet extends InvaderBullet {
+        private final Ship ship;
+        /** Where it goes: E or W. */
+        private final Direction side;
+        /** First tick when it can be fired again. */
+        private long nextShotTick;
+
+        private BarrierBullet(Invader invader, Ship ship, Direction side, Sprite stick) {
+            super(invader, stick, 1);    // a die of one side: it always leaves
+            this.ship = ship;
+            this.side = side;
+        }
+
+        @Override
+        void aim() {
+            face(side);
+        }
+
+        @Override
+        void tryToFire(long iterations) {
+            if (iterations >= nextShotTick && shipIsOneRowAway()) {
+                // Eight seconds: by then all have left the world, and the row fires together again.
+                nextShotTick = iterations + 480;
+                super.tryToFire(iterations);
+            }
+        }
+
+        /** Whether the ship is closer to the row above or below than to any other. */
+        private boolean shipIsOneRowAway() {
+            double distance = Math.abs(ship.row() - invader.row());
+            return Math.abs(distance - invader.spacing()) < invader.spacing() / 2;
+        }
+    }
+
+    /** It goes anywhere, and fast. */
+    static final class RandomBullet extends InvaderBullet {
+        private RandomBullet(Invader invader, Sprite stick) {
+            super(invader, stick, 8, 2, 1);
+        }
+
+        @Override
+        void aim() {
+            faceAtRandom();
+        }
+    }
+
+    /**
+     * A mine: very slow, it blinks and spins. It explodes when it hits the ship or when it is shot.
+     * Each type of mine extends this one with its own way of aiming.
+     */
+    abstract static class Mine extends InvaderBullet {
+        /** The sound of its explosion, one falling note per frame, deeper than that of the invaders. */
+        private final Tune blop = new Tune(Instrument.BLOP, 80,
+                Note.G.hz(4), Note.D.hz(4), Note.G.hz(3), Note.C.hz(3));
+
+        private Mine(Invader invader, Sprite ball, Sprite explosion) {
+            super(invader, ball, 16, 1, 5);
+            addPiece(Part.EXPLOSION, explosion, 0, 0, EXPLOSION_FRAME_TICKS);
+            setSolid(Part.EXPLOSION, false);
+            showOnly();    // nothing, until it is fired
+        }
+
+        @Override
+        void burst() {
+            setState(State.EXPLODING);
+        }
+
+        @Override
+        void enter(Model.State next) {
+            super.enter(next);
+            if (next == State.EXPLODING) {
+                showOnly(Part.EXPLOSION);
+                setCellsPerMove(0);
+            }
+        }
+
+        /** While it explodes it plays a note with each new frame. */
+        @Override
+        boolean step(long iterations) {
+            if (state() == State.EXPLODING && stateTicks() % EXPLOSION_FRAME_TICKS == 0) {
+                blop.playNext(invader.sound);
+            }
+            return super.step(iterations);
+        }
+    }
+
+    /** A mine that drifts anywhere. */
+    static final class DriftingMine extends Mine {
+        private DriftingMine(Invader invader, Sprite ball, Sprite explosion) {
+            super(invader, ball, explosion);
+        }
+
+        @Override
+        void aim() {
+            faceAtRandom();
+        }
+    }
+
+    /** A mine that goes straight up or down, to the side where the ship is when it is fired. */
+    static final class VerticalMine extends Mine {
+        private final Ship ship;
+
+        private VerticalMine(Invader invader, Ship ship, Sprite ball, Sprite explosion) {
+            super(invader, ball, explosion);
+            this.ship = ship;
+        }
+
+        @Override
+        void aim() {
+            face(ship.row() < row() ? Direction.N : Direction.S);
         }
     }
 }

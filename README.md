@@ -1,22 +1,30 @@
 # Game
 
-A minimal framework for simple 2D games in JavaFX: a closed world of cells
+A minimal framework for simple 2D games in JavaFX: a world of cells, closed from side to side,
 painted onto a canvas, sprites and images stamped over it, and sound effects
 from audio files or synthesized on the fly.
 
-Out of the box it shows a small ship that hunts rows of invaders, five of each of
+Out of the box it shows a small ship that hunts rows of invaders, six of each of
 six classes, one class to a row, with `Start` / `Pause` / `Iteration` / `Reset`
-controls. The ship follows the mouse, `W` or the up arrow thrusts, and a mouse
+controls. The ship follows the mouse, `W` or the up arrow thrusts while there is fuel, and a mouse
 button or the space bar fires a bullet that follows the mouse too, but turns so
 little that it soon leaves the world. There are five bullets, and each comes back a second after
 it hits an invader or leaves the world. The
 invaders march together in the direction all of them share: one about to get
-within a sprite of an edge turns them all around, so the fewer columns are left
-the more room they have to march; shot down, one explodes and vanishes for good:
-it adds ten to the score, and crashing into one costs one of the three lives and makes
-the ship explode too, until it comes back to where it started. The invaders of the top row fire too:
-each one has a bullet that leaves towards the ship, in one of the eight directions,
-and never turns; if it hits the ship, it costs a life. Everything else — the
+within a sprite of an edge turns them all around and one row down, or up once they
+have reached the bottom, and the fewer are left the faster they go; the fewer columns are left,
+the more room they have to march. Shot down, one explodes and vanishes for good:
+it adds 10, 15 or 20 to the score, the more the harder it is, and crashing into one costs one of the three lives and makes
+the ship explode too, until it comes back to where it started, with a shield that protects it for a second. The invaders fire too,
+and each hit costs a life. From the top row to the bottom one: slow mines straight
+up or down, to the side of the ship; a barrier, the whole row to both sides at once when the
+ship is one row away; fast bullets in any direction; bullets towards the ship; another
+barrier; and slow mines in any direction. The mines explode when shot.
+The thruster burns its fuel in three seconds and recovers it in six; touching one of the tanks in
+the corners fills it up at once and shields the ship for a second, and the tank is then empty for six seconds.
+When a bullet comes near, an invader is covered by a shield that the invader above gives
+it with a ray, or the one below if the ship is higher: each one has five, which reload, so it pays
+to shoot first the row farthest from the ship. Everything else — the
 simulation, the sprites, the sounds — is meant to be replaced when you build your
 own game.
 
@@ -28,8 +36,8 @@ There is no build tool: the project is compiled with plain `javac` and run with
 All painting happens inside `CellGrid`; nothing is drawn on the canvas directly.
 
 1. `CellGrid` owns a background layer of palette indices (0–255) and a BGRA
-   framebuffer. The world is closed: right joins left and bottom joins top, so
-   anything stamped over an edge appears on the opposite side.
+   framebuffer. Right joins left, so anything stamped over one of those edges
+   appears on the opposite side; top and bottom are walls.
 2. Each picture is built in layers: `CellGrid.paint()` writes the background,
    then `Simulation.paint()` paints its models and each `Model.paint()` stamps
    its sprites (`stamp`) and images (`stampImage`) on top, mixing colours by
@@ -48,13 +56,16 @@ All painting happens inside `CellGrid`; nothing is drawn on the canvas directly.
 |-------|--------------|
 | `Game` | JavaFX application: window, toolbar, animation loop |
 | `WorldRenderer` | Flushes the framebuffer to the canvas; drawing helpers |
-| `CellGrid` | Background layer, framebuffer, sprite and image stamps, toroidal wrap |
+| `CellGrid` | Background layer, framebuffer, sprite and image stamps, wrap from side to side |
 | `Simulation` | Replaceable game model: `step()`, `paint()` |
-| `Scoreboard` | Score, lives and bullets left, stamped over the world with sprites |
+| `Scoreboard` | Score, lives, fuel and bullets left, stamped over the world with sprites |
 | `Model` | A model of the world: an anchor, a direction, a speed and some pieces, each one a sprite with its relative position, the ticks of each frame and whether it is seen; a state machine of its own (`setState()` changes the state, and `enter()` and `exit()` say what happens on entering it and on leaving it); `step()` moves it when it is its turn, `paint()` paints it and `onCollision()` tells it what to do when it touches others |
 | `ModelPilot` | Takes a model to what it wants: it keeps the heading and the speed to reach, and brings the real ones closer, the heading at each turn and the speed at each move. It moves the model only in the eight directions, or at any angle |
 | `Models` | The factory of the models of this game: `ship()` makes the ship with its bullets and `invaders()` all the invaders, already in their rows, each one at the scale `SCALE` |
-| `Models.Ship`, `Models.Invader1`…`Models.Invader6`, `Models.Bullet`, `Models.InvaderBullet1` | The models of this game: each one extends `Model` with its pieces, named in an enum, its states, and what only it can do: thrust, fire... Each invader class extends `Models.Invader`, which marches in the direction all of them share and turns them all around at the edge, with its own sprite and colour. Each type of invader bullet extends `Models.InvaderBullet`, with its own odds of being fired and its own way of aiming |
+| `Models.Ship`, `Models.Invader1`…`Models.Invader6`, `Models.Bullet`, `Models.AimedBullet`, `Models.BarrierBullet`, `Models.RandomBullet`, `Models.DriftingMine`, `Models.VerticalMine` | The models of this game: each one extends `Model` with its pieces, named in an enum, its states, and what only it can do: thrust, fire... Each invader class extends `Models.Invader`, which marches in the direction all of them share and turns them all around at the edge, with its own sprite and colour. Each type of invader bullet extends `Models.InvaderBullet`, with its own odds of being fired, its own way of aiming and, if it is not the normal one, its own speed; the mines share `Models.Mine` |
+| `Models.FuelTank` | A tank in a corner that fills up the ship when touched, and then is empty for a while |
+| `Models.ShipShield` | The shield that covers the ship for a second when it appears and when it refuels |
+| `Models.Shield` | A shield of an invader, given by the one above or below, the one away from the ship: it rises when a bullet of the ship is near, stops it and reloads |
 | `Sprite` | A picture of one or more frames (stills of its animation), stored as bitmaps: one per frame and direction, and a colour per frame. It never changes, so several models can share it |
 | `Drawings` | The game's pictures as text: `#` is the contour and the other marks are fills with their intensity (`*` 75%, `X` 50%, `x` 25%, `.` 15%) |
 | `SpriteBuilder` | Turns the drawings into sprites; see [How a sprite is turned](#how-a-sprite-is-turned) |
@@ -161,9 +172,9 @@ src/
     game/
         Game.java          JavaFX application: window, toolbar, animation loop
         WorldRenderer.java frame upload and drawing helpers
-        CellGrid.java      background, framebuffer, stamps, toroidal wrap
+        CellGrid.java      background, framebuffer, stamps, wrap from side to side
         Simulation.java    replaceable game model (a ship that hunts rows of invaders)
-        Scoreboard.java    score, lives and bullets left
+        Scoreboard.java    score, lives, fuel and bullets left
         Model.java         a model: sprites, position, heading, speed, states, collisions
         ModelPilot.java    takes a model, little by little, to the heading and speed it wants
         Models.java        the models of this game: the ship, the invaders and their bullets

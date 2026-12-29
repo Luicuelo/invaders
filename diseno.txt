@@ -336,8 +336,8 @@ step(). Así el juego va igual aunque la pantalla pinte más o menos veces.
 
 stamp pregunta el tamaño a cada bitmap, así que le da igual que sean distintos.
 
-El mundo es cerrado: lo que se sale por la derecha aparece por la izquierda, y lo que
-se sale por abajo, arriba.
+Lo que se sale por la derecha aparece por la izquierda, y al revés. Arriba y abajo no se
+unen: lo que se sale por ahí no se pinta.
 
 
 9. CÓMO AÑADIR UN OBJETO NUEVO

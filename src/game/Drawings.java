@@ -61,29 +61,29 @@ final class Drawings {
      * drawn as they look on screen, two cells wide per dot of the original.
      */
     static final String[][][] INVADERS = {
-            // Horned one, with crooked antennae
+            // One-eyed walker, on two feet
             {{
-                    "              ##",
-                    "  ##        ##  ",
-                    "##  ##    ##    ",
-                    "##    ####      ",
-                    "    ##########  ",
-                    "  ####  ##  ####",
+                    "    ########    ",
                     "  ############  ",
-                    "  ############  ",
-                    "  ##        ##  ",
-                    "######    ######"
+                    "########    ####",
+                    "########    ####",
+                    "################",
+                    "  ##  ######    ",
+                    "  ##      ##    ",
+                    "  ##      ##    ",
+                    "  ##      ##    ",
+                    "  ######  ######"
             }, {
-                    "##              ",
-                    "  ##        ##  ",
-                    "    ##    ##  ##",
-                    "      ####    ##",
-                    "  ##########    ",
-                    "####  ##  ####  ",
+                    "    ########    ",
                     "  ############  ",
-                    "  ############  ",
-                    "  ##        ##  ",
-                    "  ####    ####  "
+                    "########    ####",
+                    "########    ####",
+                    "################",
+                    "  ##  ######    ",
+                    "  ##      ##    ",
+                    "  ##      ##    ",
+                    "  ##      ##    ",
+                    "####    ####    "
             }},
             // Long-armed one, with its arms hanging
             {{
@@ -107,30 +107,6 @@ final class Drawings {
                     "##    ####    ##",
                     "##  ##    ##  ##",
                     "  ####    ####  ",
-                    "    ##    ##    "
-            }},
-            // Dancer, raising and lowering its arms
-            {{
-                    "##            ##",
-                    "##            ##",
-                    "##  ##    ##  ##",
-                    "##  ########  ##",
-                    "  ##  ####  ##  ",
-                    "      ####      ",
-                    "      ####      ",
-                    "      ####      ",
-                    "    ##    ##    ",
-                    "####        ####"
-            }, {
-                    "                ",
-                    "                ",
-                    "    ##    ##    ",
-                    "    ########    ",
-                    "  ##  ####  ##  ",
-                    "##    ####    ##",
-                    "##    ####    ##",
-                    "      ####      ",
-                    "    ##    ##    ",
                     "    ##    ##    "
             }},
             // Crab, opening and closing its legs
@@ -157,29 +133,53 @@ final class Drawings {
                     "    ##    ##    ",
                     "    ##    ##    "
             }},
-            // One-eyed walker, on two feet
+            // Horned one, with crooked antennae
             {{
-                    "    ########    ",
+                    "              ##",
+                    "  ##        ##  ",
+                    "##  ##    ##    ",
+                    "##    ####      ",
+                    "    ##########  ",
+                    "  ####  ##  ####",
                     "  ############  ",
-                    "########    ####",
-                    "########    ####",
-                    "################",
-                    "  ##  ######    ",
-                    "  ##      ##    ",
-                    "  ##      ##    ",
-                    "  ##      ##    ",
-                    "  ######  ######"
+                    "  ############  ",
+                    "  ##        ##  ",
+                    "######    ######"
             }, {
-                    "    ########    ",
+                    "##              ",
+                    "  ##        ##  ",
+                    "    ##    ##  ##",
+                    "      ####    ##",
+                    "  ##########    ",
+                    "####  ##  ####  ",
                     "  ############  ",
-                    "########    ####",
-                    "########    ####",
-                    "################",
-                    "  ##  ######    ",
-                    "  ##      ##    ",
-                    "  ##      ##    ",
-                    "  ##      ##    ",
-                    "####    ####    "
+                    "  ############  ",
+                    "  ##        ##  ",
+                    "  ####    ####  "
+            }},
+            // Dancer, raising and lowering its arms
+            {{
+                    "##            ##",
+                    "##            ##",
+                    "##  ##    ##  ##",
+                    "##  ########  ##",
+                    "  ##  ####  ##  ",
+                    "      ####      ",
+                    "      ####      ",
+                    "      ####      ",
+                    "    ##    ##    ",
+                    "####        ####"
+            }, {
+                    "                ",
+                    "                ",
+                    "    ##    ##    ",
+                    "    ########    ",
+                    "  ##  ####  ##  ",
+                    "##    ####    ##",
+                    "##    ####    ##",
+                    "      ####      ",
+                    "    ##    ##    ",
+                    "    ##    ##    "
             }},
             // Runner, swinging its legs to each side
             {{
@@ -207,8 +207,8 @@ final class Drawings {
             }}
     };
 
-    /** Shield the invaders wear away, whole. */
-    static final String[] SHIELD = {
+    /** Fuel tank, with the shape of the bunkers of the 1978 arcade machine. */
+    static final String[] FUEL_TANK = {
             "    ########    ",
             "    ########    ",
             "  ############  ",
@@ -294,6 +294,185 @@ final class Drawings {
             "   ##   ",
             "   ##   ",
             "   ##   "
+    };
+
+    /** Mine of an invader, a ball with four spikes, with its fill half transparent. */
+    static final String[] MINE_FILLED = {
+            "     #     ",
+            "     #     ",
+            "    ###    ",
+            "   #xxx#   ",
+            "  #xxxxx#  ",
+            "###xxxxx###",
+            "  #xxxxx#  ",
+            "   #xxx#   ",
+            "    ###    ",
+            "     #     ",
+            "     #     "
+    };
+
+    /** The same mine, empty: it blinks from one to the other. */
+    static final String[] MINE_HOLLOW = {
+            "     #     ",
+            "     #     ",
+            "    ###    ",
+            "   #   #   ",
+            "  #     #  ",
+            "###     ###",
+            "  #     #  ",
+            "   #   #   ",
+            "    ###    ",
+            "     #     ",
+            "     #     "
+    };
+
+    /** A mine that explodes: a flash, a ring, the ring broken and its sparks. */
+    static final String[][] MINE_EXPLOSION = {{
+            " #### ",
+            "######",
+            "######",
+            "######",
+            "######",
+            " #### "
+            }, {
+            "   ####   ",
+            " ######## ",
+            " ###  ### ",
+            "###    ###",
+            "##      ##",
+            "##      ##",
+            "###    ###",
+            " ###  ### ",
+            " ######## ",
+            "   ####   "
+            }, {
+            "     ###     ",
+            "  ##     ##  ",
+            " ##       ## ",
+            " #         # ",
+            "             ",
+            "#           #",
+            "#           #",
+            "#           #",
+            "             ",
+            " #         # ",
+            " ##       ## ",
+            "  ##     ##  ",
+            "     ###     "
+            }, {
+            "       #       ",
+            "   #       #   ",
+            "               ",
+            " #           # ",
+            "               ",
+            "               ",
+            "               ",
+            "#             #",
+            "               ",
+            "               ",
+            "               ",
+            " #           # ",
+            "               ",
+            "   #       #   ",
+            "       #       "
+            }};
+
+    /**
+     * Shield that covers an invader or the ship, an oval a little bigger: as it grows, it can be seen
+     * through less.
+     */
+    static final String[][] OVAL_SHIELD = {{
+            "       xxxxxxx       ",
+            "    xxx.......xxx    ",
+            "   x.............x   ",
+            "  x...............x  ",
+            " x.................x ",
+            "x...................x",
+            "x...................x",
+            "x...................x",
+            "x...................x",
+            "x...................x",
+            " x.................x ",
+            "  x...............x  ",
+            "   x.............x   ",
+            "    xxx.......xxx    ",
+            "       xxxxxxx       "
+            }, {
+            "        XXXXXXX        ",
+            "     XXXxxxxxxxXXX     ",
+            "    XxxxxxxxxxxxxxX    ",
+            "  XXxxxxxxxxxxxxxxxXX  ",
+            " XxxxxxxxxxxxxxxxxxxxX ",
+            " XxxxxxxxxxxxxxxxxxxxX ",
+            "XxxxxxxxxxxxxxxxxxxxxxX",
+            "XxxxxxxxxxxxxxxxxxxxxxX",
+            "XxxxxxxxxxxxxxxxxxxxxxX",
+            "XxxxxxxxxxxxxxxxxxxxxxX",
+            "XxxxxxxxxxxxxxxxxxxxxxX",
+            " XxxxxxxxxxxxxxxxxxxxX ",
+            " XxxxxxxxxxxxxxxxxxxxX ",
+            "  XXxxxxxxxxxxxxxxxXX  ",
+            "    XxxxxxxxxxxxxxX    ",
+            "     XXXxxxxxxxXXX     ",
+            "        XXXXXXX        "
+            }, {
+            "         *******         ",
+            "      ***XXXXXXX***      ",
+            "    **XXXXXXXXXXXXX**    ",
+            "   *XXXXXXXXXXXXXXXXX*   ",
+            "  *XXXXXXXXXXXXXXXXXXX*  ",
+            " *XXXXXXXXXXXXXXXXXXXXX* ",
+            " *XXXXXXXXXXXXXXXXXXXXX* ",
+            "*XXXXXXXXXXXXXXXXXXXXXXX*",
+            "*XXXXXXXXXXXXXXXXXXXXXXX*",
+            "*XXXXXXXXXXXXXXXXXXXXXXX*",
+            "*XXXXXXXXXXXXXXXXXXXXXXX*",
+            "*XXXXXXXXXXXXXXXXXXXXXXX*",
+            " *XXXXXXXXXXXXXXXXXXXXX* ",
+            " *XXXXXXXXXXXXXXXXXXXXX* ",
+            "  *XXXXXXXXXXXXXXXXXXX*  ",
+            "   *XXXXXXXXXXXXXXXXX*   ",
+            "    **XXXXXXXXXXXXX**    ",
+            "      ***XXXXXXX***      ",
+            "         *******         "
+            }};
+
+    /** Ray that an invader sends down to shield the one below, in its two shapes. */
+    static final String[][] SHIELD_RAY = {{
+            "  ##   ",
+            "   ##  ",
+            "    ## ",
+            "   ##  ",
+            "  ##   ",
+            " ##    ",
+            "  ##   ",
+            "   ##  ",
+            "    ## ",
+            "   ##  ",
+            "  ##   ",
+            " ##    ",
+            "  ##   "
+            }, {
+            "   ##  ",
+            "  ##   ",
+            " ##    ",
+            "  ##   ",
+            "   ##  ",
+            "    ## ",
+            "   ##  ",
+            "  ##   ",
+            " ##    ",
+            "  ##   ",
+            "   ##  ",
+            "    ## ",
+            "   ##  "
+            }};
+
+    /** One column of the bar that shows the fuel left. */
+    static final String[] FUEL_BAR = {
+            "#",
+            "#",
+            "#"
     };
 
     /** The ten digits, each one at the position of its value. */

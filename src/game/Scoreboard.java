@@ -2,12 +2,12 @@ package game;
 
 /**
  * What the player needs to know, painted over the world: the score on the left, the lives in the
- * middle and the bullets on the right. It uses sprites without a {@link Model}, because nothing here
+ * middle, with the fuel under them, and the bullets on the right. It uses sprites without a {@link Model}, because nothing here
  * moves, turns or collides: they are stamped straight onto the grid.
  */
 final class Scoreboard {
     /** Cells from the edges of the world. */
-    private static final int MARGIN = 8;
+    private static final int MARGIN = 4;
     /** Cells from one life to the next. */
     private static final int LIFE_WIDTH = 16;
 
@@ -16,13 +16,16 @@ final class Scoreboard {
     /** The ship itself, at the size of its drawing. */
     private final Sprite life = SpriteBuilder.hull(1);
     private final Sprite bullet = SpriteBuilder.bullet(2);
+    private final Sprite fuelBar = SpriteBuilder.fuelBar(1);
 
     Scoreboard(CellGrid cells) {
         this.cells = cells;
     }
 
-    void paint(int score, int lives, int bullets) {
+    /** @param fuel share of the fuel left, from 0 to 1 */
+    void paint(int score, int lives, int bullets, double fuel) {
         paintNumber(score);
+        paintFuel(fuel);
         int livesLeft = (cells.columns() - lives * LIFE_WIDTH) / 2;
         for (int i = 0; i < lives; i++) {
             stamp(life, 0, livesLeft + i * LIFE_WIDTH);
@@ -30,6 +33,15 @@ final class Scoreboard {
         int bulletsRight = cells.columns() - MARGIN - bullet.getWidth(0);
         for (int i = 0; i < bullets; i++) {
             stamp(bullet, 0, bulletsRight - i * 6);
+        }
+    }
+
+    /** A bar of sixty columns under the lives: bright, the fuel left; faint, what is missing. */
+    private void paintFuel(double fuel) {
+        int left = (cells.columns() - 60) / 2;
+        for (int i = 0; i < 60; i++) {
+            int intensity = i < fuel * 60 ? CellGrid.MAX_INTENSITY : CellGrid.MAX_INTENSITY / 4;
+            cells.stamp(fuelBar, 0, left + i, MARGIN + 16, fuelBar.colorOf(0), intensity);
         }
     }
 

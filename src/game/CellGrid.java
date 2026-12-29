@@ -14,8 +14,8 @@ import javafx.scene.image.PixelReader;
  * towards the colour of the sprite by the intensity of its bitmap. The colour of a cell is
  * worked out once, from the layers to the pixels, which is what the canvas shows.
  *
- * <p>The world is closed: right joins left and bottom joins top, so the bitmap of a sprite that
- * lies over an edge is painted on both sides.
+ * <p>Right joins left, so the bitmap of a sprite that lies over one of those edges is painted on both
+ * sides. Top and bottom do not join: what falls past them is not painted.
  */
 final class CellGrid {
     /** Highest intensity a cell is painted with. */
@@ -71,9 +71,11 @@ final class CellGrid {
         return background[cellY][cellX] & 0xFF;
     }
 
-    /** Writes a palette index, wrapping over the edges of the closed world. */
+    /** Writes a palette index: past the right edge comes the left one, and past the top or bottom, nothing. */
     void set(int cellX, int cellY, int value) {
-        background[wrap(cellY, rows())][wrap(cellX, columns())] = (byte) value;
+        if (hasRow(cellY)) {
+            background[cellY][wrapColumn(cellX)] = (byte) value;
+        }
     }
 
     /** Refills the whole background with one index. */
@@ -98,9 +100,8 @@ final class CellGrid {
 
     /**
      * Writes the colour and the intensity of one bitmap of a sprite over the cells its square
-     * covers, over the edges of the closed world as well: the part of a bitmap that falls past
-     * the right edge is painted on the left one, and the part past the bottom edge on the top
-     * one, so a sprite ends up whole however close to an edge it lies.
+     * covers. The part of a bitmap that falls past the right edge is painted on the left one, and the
+     * other way round; the part past the top or the bottom is not painted.
      *
      * @param sprite picture to stamp
      * @param bitmap bitmap of the sprite to paint
@@ -111,21 +112,24 @@ final class CellGrid {
      */
     void stamp(Sprite sprite, int bitmap, int left, int top, byte[] color, int fade) {
         for (int row = 0; row < sprite.getHeight(bitmap); row++) {
-            int cellY = wrap(top + row, rows());
+            int cellY = top + row;
+            if (!hasRow(cellY)) {
+                continue;
+            }
             for (int column = 0; column < sprite.getWidth(bitmap); column++) {
                 int intensity = sprite.getIntensity(bitmap, column, row) * fade / MAX_INTENSITY;
                 if (intensity == 0) {
                     continue;
                 }
-                int cellX = wrap(left + column, columns());
+                int cellX = wrapColumn(left + column);
                 writeBlock(cellX, cellY, fadeTowards(cellX, cellY, color, intensity));
             }
         }
     }
 
     /**
-     * Writes an image over the cells its pixels cover, one pixel per cell, over the
-     * edges of the closed world as well. A fully transparent pixel leaves the cell
+     * Writes an image over the cells its pixels cover, one pixel per cell, with the
+     * same edges as {@link #stamp}. A fully transparent pixel leaves the cell
      * alone; a semi-transparent one mixes its colour into the colour already painted,
      * by its alpha; an opaque one replaces it.
      *
@@ -139,7 +143,10 @@ final class CellGrid {
         int imageHeight = (int) image.getHeight();
         byte[] color = new byte[BYTES_PER_PIXEL];
         for (int row = 0; row < imageHeight; row++) {
-            int cellY = wrap(top + row, rows());
+            int cellY = top + row;
+            if (!hasRow(cellY)) {
+                continue;
+            }
             for (int column = 0; column < imageWidth; column++) {
                 int argb = reader.getArgb(column, row);
                 int alpha = argb >>> 24;
@@ -150,7 +157,7 @@ final class CellGrid {
                 color[1] = (byte) ((argb >> 8) & 0xFF);   // green
                 color[2] = (byte) ((argb >> 16) & 0xFF);  // red
                 color[3] = (byte) 0xFF;
-                int cellX = wrap(left + column, columns());
+                int cellX = wrapColumn(left + column);
                 if (alpha == 0xFF) {
                     writeBlock(cellX, cellY, color);
                 } else {
@@ -161,13 +168,14 @@ final class CellGrid {
         }
     }
 
-    /**
-     * Wraps a row or a column of the closed world: the one past the last is the first, and the
-     * one before the first is the last.
-     */
-    private static int wrap(int cell, int size) {
-        int wrapped = cell % size;
-        return wrapped < 0 ? wrapped + size : wrapped;
+    /** Whether a row is in the world. */
+    private boolean hasRow(int row) {
+        return row >= 0 && row < rows();
+    }
+
+    /** The column past the last is the first, and the one before the first is the last. */
+    private int wrapColumn(int column) {
+        return Math.floorMod(column, columns());
     }
 
     /**

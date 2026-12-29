@@ -114,6 +114,10 @@ interface Sound {
         static final Instrument BLOP = new Instrument(Wave.TRIANGLE, 5, 0, 15, 0);
         /** Laser: hard, it starts loud and dies away. It is played with {@link Sound#slide}. */
         static final Instrument LASER = new Instrument(Wave.PULSE, 0, 8, 2, 0);
+        /** Clonk: a dry knock on something hard. It is played with {@link Sound#slide}. */
+        static final Instrument CLONK = new Instrument(Wave.PULSE, 0, 5, 0, 5);
+        /** Little bell: it starts at once and rings while it dies away. */
+        static final Instrument BELL = new Instrument(Wave.TRIANGLE, 0, 8, 0, 8);
         /** Beep: a clean note, for scores and menus. */
         static final Instrument BEEP = new Instrument(Wave.TRIANGLE, 0, 0, 15, 3);
 

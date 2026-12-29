@@ -92,8 +92,8 @@ final class WorldRenderer {
     }
 
     /**
-     * Traces a line between two cells with Bresenham's algorithm, over the edges of the
-     * closed world as well.
+     * Traces a line between two cells with Bresenham's algorithm, with the
+     * edges of {@link CellGrid}.
      */
     void drawLine(int x0, int y0, int x1, int y1, int value) {
         requirePaletteValue(value);
@@ -200,7 +200,7 @@ final class WorldRenderer {
         }
     }
 
-    /** Fills one row between two columns, over the edges of the closed world as well. */
+    /** Fills one row between two columns, with the edges of {@link CellGrid}. */
     private void fillSpan(int startX, int endX, int cellY, int value) {
         for (int column = startX; column <= endX; column++) {
             cells.set(column, cellY, value);

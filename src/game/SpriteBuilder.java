@@ -19,8 +19,8 @@ final class SpriteBuilder {
     private static final int SAMPLES = 4;
     /** Colour of each invader, in the order of {@link Drawings#INVADERS}. */
     private static final Palette[] INVADER_COLORS = {
-            Palette.YELLOW, Palette.ORANGE, Palette.MAGENTA,
-            Palette.LIGHTSKYBLUE, Palette.LIME, Palette.RED
+            Palette.MAGENTA, Palette.SLATEBLUE, Palette.LIGHTSKYBLUE,
+            Palette.YELLOW, Palette.LIME, Palette.RED
     };
 
     /**
@@ -67,13 +67,40 @@ final class SpriteBuilder {
     }
 
     /**
-     * A shield: one still frame.
+     * A full fuel tank: one still frame.
      *
      * @param scale cells of a bitmap per cell of the drawing
      */
-    static Sprite shield(int scale) {
+    static Sprite fuelTank(int scale) {
+        return fuel(Drawings.FUEL_TANK, scale);
+    }
+
+    /**
+     * An empty fuel tank: the same picture, very faint.
+     *
+     * @param scale cells of a bitmap per cell of the drawing
+     */
+    static Sprite emptyFuelTank(int scale) {
+        String[] faint = Drawings.FUEL_TANK.clone();
+        for (int row = 0; row < faint.length; row++) {
+            faint[row] = faint[row].replace('#', 'x');
+        }
+        return fuel(faint, scale);
+    }
+
+    /**
+     * One column of the bar that shows the fuel left.
+     *
+     * @param scale cells of a bitmap per cell of the drawing
+     */
+    static Sprite fuelBar(int scale) {
+        return fuel(Drawings.FUEL_BAR, scale);
+    }
+
+    /** Everything about the fuel is a still picture of the same colour. */
+    private static Sprite fuel(String[] drawing, int scale) {
         return spriteOf(
-                new int[][][] {cellsOf(Drawings.SHIELD)},
+                new int[][][] {cellsOf(drawing)},
                 new Palette[] {Palette.LIGHTCORAL},
                 1,
                 scale);
@@ -131,6 +158,81 @@ final class SpriteBuilder {
                 new int[][][] {cellsOf(Drawings.INVADER_BULLET)},
                 new Palette[] {INVADER_COLORS[kind]},
                 8,
+                scale);
+    }
+
+    /**
+     * A mine, in the colour of the invader it belongs to. It blinks and spins: each frame is
+     * turned a little more than the one before, one filled and the next hollow. After a quarter of a
+     * turn it looks the same again, so the frames end there.
+     *
+     * @param kind  which invader's colour, from 0, the top row; see {@link Drawings#INVADERS}
+     * @param scale cells of a bitmap per cell of the drawing
+     */
+    static Sprite mine(int kind, int scale) {
+        int[][][] frames = new int[6][][];
+        Palette[] colors = new Palette[frames.length];
+        for (int i = 0; i < frames.length; i++) {
+            int[][] drawing = cellsOf(i % 2 == 0 ? Drawings.MINE_FILLED : Drawings.MINE_HOLLOW);
+            frames[i] = turn(drawing, i * 90 / frames.length, 1);    // the scale comes later
+            colors[i] = INVADER_COLORS[kind];
+        }
+        return spriteOf(frames, colors, 1, scale);
+    }
+
+    /**
+     * The explosion of a mine: a flash that opens into a ring and cools down as it grows.
+     *
+     * @param scale cells of a bitmap per cell of the drawing
+     */
+    static Sprite mineExplosion(int scale) {
+        String[][] frames = Drawings.MINE_EXPLOSION;
+        return spriteOf(
+                new int[][][] {cellsOf(frames[0]), cellsOf(frames[1]), cellsOf(frames[2]), cellsOf(frames[3])},
+                new Palette[] {Palette.WHITE, Palette.YELLOW, Palette.ORANGE, Palette.RED},
+                1,
+                scale);
+    }
+
+    /**
+     * The shield of an invader, in the colour of the invader that gives it.
+     *
+     * @param kind  colour of which invader, from 0, the top row; see {@link Drawings#INVADERS}
+     * @param scale cells of a bitmap per cell of the drawing
+     */
+    static Sprite shield(int kind, int scale) {
+        return shield(INVADER_COLORS[kind], scale);
+    }
+
+    /**
+     * A shield: four frames, in which it grows and goes back to its size.
+     *
+     * @param color colour of every frame
+     * @param scale cells of a bitmap per cell of the drawing
+     */
+    static Sprite shield(Palette color, int scale) {
+        int[][] small = cellsOf(Drawings.OVAL_SHIELD[0]);
+        int[][] medium = cellsOf(Drawings.OVAL_SHIELD[1]);
+        int[][] big = cellsOf(Drawings.OVAL_SHIELD[2]);
+        return spriteOf(
+                new int[][][] {small, medium, big, medium},
+                new Palette[] {color, color, color, color},
+                1,
+                scale);
+    }
+
+    /**
+     * The ray that gives its shield to an invader: two frames, so that it trembles.
+     *
+     * @param kind  colour of which invader, from 0, the top row; see {@link Drawings#INVADERS}
+     * @param scale cells of a bitmap per cell of the drawing
+     */
+    static Sprite shieldRay(int kind, int scale) {
+        Palette color = INVADER_COLORS[kind];
+        return spriteOf(
+                new int[][][] {cellsOf(Drawings.SHIELD_RAY[0]), cellsOf(Drawings.SHIELD_RAY[1])},
+                new Palette[] {color, color},
+                1,
                 scale);
     }
 
