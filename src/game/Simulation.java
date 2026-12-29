@@ -3,17 +3,17 @@
 import java.util.ArrayList;
 import java.util.List;
 
+import game.Entities.Bullet;
+import game.Entities.FuelTank;
+import game.Entities.GameOver;
+import game.Entities.Invader;
+import game.Entities.InvaderBullet;
+import game.Entities.LevelSign;
+import game.Entities.Mine;
+import game.Entities.Shield;
+import game.Entities.Ship;
+import game.Entities.ShipShield;
 import game.Keyboard.Key;
-import game.Models.Bullet;
-import game.Models.FuelTank;
-import game.Models.GameOver;
-import game.Models.Invader;
-import game.Models.InvaderBullet;
-import game.Models.LevelSign;
-import game.Models.Mine;
-import game.Models.Shield;
-import game.Models.Ship;
-import game.Models.ShipShield;
 import game.Sound.Instrument;
 import game.Sound.Note;
 
@@ -29,7 +29,7 @@ import game.Sound.Note;
 final class Simulation {
     private final CellGrid cells;
     private final Background background;
-    private final Models models;
+    private final Entities entities;
     private final Ship ship;
     private final List<FuelTank> fuelTanks;
     /** Every invader, row after row, from the top one to the bottom one. */
@@ -60,11 +60,11 @@ final class Simulation {
         this.keyboard = keyboard;
         sound.stopAll();
         scoreboard = new Scoreboard(cells);
-        models = new Models(cells, sound);
-        ship = models.ship();
+        entities = new Entities(cells, sound);
+        ship = entities.ship();
         background = new Background(cells, ship);
-        fuelTanks = models.fuelTanks();
-        gameOver = models.gameOver();
+        fuelTanks = entities.fuelTanks();
+        gameOver = entities.gameOver();
         // The ship touches a fuel tank: it takes all the fuel, unless it needs none, and is shielded.
         ship.onCollision(fuelTanks, hit -> {
             if (!ship.hasFullTank()) {
@@ -99,10 +99,10 @@ final class Simulation {
     /** All the invaders again, each time with one more shield: two in the first level, five at most. */
     private void startNextLevel() {
         level++;
-        levelSign = models.levelSign(level);
+        levelSign = entities.levelSign(level);
         Invader.MARCH.rewind();
         ship.appear();
-        models.addInvaders(invaders, ship, Math.min(level + 1, 5));
+        entities.addInvaders(invaders, ship, Math.min(level + 1, 5));
         invadersAtStart = invaders.size();
         invaderBullets.clear();
         for (Invader invader : invaders) {
@@ -293,7 +293,7 @@ final class Simulation {
         mouseDown = false;
     }
 
-    /** Stamps the models, and the scoreboard on top, into the grid's layers, which paint then mixes. */
+    /** Stamps the entities, and the scoreboard on top, into the grid's layers, which paint then mixes. */
     void paint() {
         for (FuelTank tank : fuelTanks) {
             tank.paint();

@@ -2,7 +2,7 @@ package game;
 
 /**
  * What the player needs to know, painted over the world: the score on the left, the lives in the
- * middle, with the fuel under them, and the bullets on the right. It uses sprites without a {@link Model}, because nothing here
+ * middle, with the fuel under them, and the bullets on the right. It uses sprites without a {@link Entity}, because nothing here
  * moves, turns or collides: they are stamped straight onto the grid.
  */
 final class Scoreboard {

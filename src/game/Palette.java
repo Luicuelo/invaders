@@ -5,7 +5,7 @@ import java.util.Arrays;
 /**
  * Named colours of the world, each one bound to a fixed index. They are the familiar
  * named colours (red, lime, dark goldenrod...), written here as packed RGB so that the engine carries
- * no dependency on the graphics toolkit: the model and the picture share this table, and only the
+ * no dependency on the graphics toolkit: the rules and the picture share this table, and only the
  * renderer needs JavaFX. The bytes of each entry are the same ones the named JavaFX colours give.
  */
 enum Palette {

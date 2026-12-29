@@ -44,7 +44,7 @@ final class WorldRenderer {
     /**
      * One simulation iteration, without touching the screen.
      *
-     * @param iterations ticks taken so far, passed to the model to time its behaviour
+     * @param iterations ticks taken so far, passed to the rules to time what happens
      */
     void step(long iterations) {
         simulation.step(iterations);
@@ -55,22 +55,22 @@ final class WorldRenderer {
         renderFrame();
     }
 
-    /** Forwards the choice of keyboard or mouse to the model. */
+    /** Forwards the choice of keyboard or mouse to the rules. */
     void setKeyboardMode(boolean on) {
         simulation.setKeyboardMode(on);
     }
 
-    /** Forwards the mouse position, in canvas pixels, to the model as cells. */
+    /** Forwards the mouse position, in canvas pixels, to the rules as cells. */
     void mouseMoved(double x, double y) {
         simulation.mouseMoved((int) (x / cellSize), (int) (y / cellSize));
     }
 
-    /** Forwards the press of a mouse button to the model. */
+    /** Forwards the press of a mouse button to the rules. */
     void mousePressed() {
         simulation.mousePressed();
     }
 
-    /** Forwards the release of a mouse button to the model. */
+    /** Forwards the release of a mouse button to the rules. */
     void mouseReleased() {
         simulation.mouseReleased();
     }
@@ -223,7 +223,7 @@ final class WorldRenderer {
     }
 
     private void renderFrame() {
-        // The models stamp their pieces into the grid's layers; painting the grid mixes them.
+        // The entities stamp their pieces into the grid's layers; painting the grid mixes them.
         simulation.paint();
         cells.paint();
         simulation.paintImages();    // straight over the picture: they have colours of their own

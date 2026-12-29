@@ -2,7 +2,7 @@ package game;
 
 import java.util.Random;
 
-import game.Models.Ship;
+import game.Entities.Ship;
 
 /**
  * The sky behind the game: when the ship goes one way the stars go the other, and new ones appear at

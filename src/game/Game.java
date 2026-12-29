@@ -65,7 +65,7 @@ public class Game extends Application {
         sound = new GameSound();
         keyboard = new Keyboard();
         renderer = new WorldRenderer(canvas.getGraphicsContext2D(), width, height, cellSize, sound, keyboard);
-        // The shell only forwards the events; what the mouse means is the model's business.
+        // The shell only forwards the events; what the mouse means is the business of the rules.
         canvas.setOnMouseMoved(event -> renderer.mouseMoved(event.getX(), event.getY()));
         canvas.setOnMouseDragged(event -> renderer.mouseMoved(event.getX(), event.getY()));
         canvas.setOnMousePressed(event -> renderer.mousePressed());
@@ -122,7 +122,7 @@ public class Game extends Application {
         stage.setTitle("Game");
         Scene scene = new Scene(root);
         applyStyle(scene);
-        // ENTER and ESC press buttons; what any other key means is the model's business.
+        // ENTER and ESC press buttons; what any other key means is the business of the rules.
         scene.setOnKeyPressed(event -> {
             switch (event.getCode()) {
                 case ENTER -> startButton.fire();

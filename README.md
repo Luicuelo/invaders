@@ -41,8 +41,8 @@ All painting happens inside `CellGrid`; nothing is drawn on the canvas directly.
 1. `CellGrid` owns a background layer of palette indices (0–255) and a BGRA
    framebuffer. Right joins left, so anything stamped over one of those edges
    appears on the opposite side; top and bottom are walls.
-2. Each picture is built in layers: `Simulation.paint()` paints its models and
-   each `Model.paint()` stamps its sprites (`stamp`) into the grid's stamped
+2. Each picture is built in layers: `Simulation.paint()` paints its entities and
+   each `Entity.paint()` stamps its sprites (`stamp`) into the grid's stamped
    layer; `CellGrid.paint()` then mixes that layer over the background into the
    framebuffer, and `Simulation.paintImages()` stamps the images over it by alpha.
 3. `WorldRenderer` uploads the framebuffer to a `WritableImage` with a single
@@ -61,22 +61,22 @@ All painting happens inside `CellGrid`; nothing is drawn on the canvas directly.
 | `Keyboard` | The keys held down right now; the shell translates the toolkit's keys into its own |
 | `WorldRenderer` | Flushes the framebuffer to the canvas; drawing helpers |
 | `CellGrid` | Background and stamped layers, framebuffer, sprite and image stamps, wrap from side to side |
-| `Simulation` | Replaceable game model: `step()`, `paint()` |
+| `Simulation` | The rules of the game, replaceable: `step()`, `paint()` |
 | `Background` | The stars behind the game, in the background layer: they go the opposite way to the ship |
 | `Scoreboard` | Score, lives, fuel and bullets left, stamped over the world with sprites |
-| `Model` | A model of the world: an anchor, a direction, a speed and some pieces, each one a sprite with its relative position, the ticks of each frame and whether it is seen; a state machine of its own (`setState()` changes the state, and `enter()` and `exit()` say what happens on entering it and on leaving it); `step()` moves it when it is its turn, `paint()` paints it and `onCollision()` tells it what to do when it touches others |
-| `ModelPilot` | Takes a model to what it wants: it keeps the heading and the speed to reach, and brings the real ones closer, the heading at each turn and the speed at each move. It moves the model only in the eight directions, or at any angle |
-| `Models` | The factory of the models of this game: `ship()` makes the ship with its bullets and `addInvaders()` all the invaders, already in their rows, each one at the scale `SCALE` |
-| `Models.Ship`, `Models.Invader1`…`Models.Invader6`, `Models.Bullet`, `Models.AimedBullet`, `Models.BarrierBullet`, `Models.RandomBullet`, `Models.DriftingMine`, `Models.VerticalMine` | The models of this game: each one extends `Model` with its pieces, named in an enum, its states, and what only it can do: thrust, fire... Each invader class extends `Models.Invader`, which marches in the direction all of them share and turns them all around at the edge, with its own sprite and colour. Each type of invader bullet extends `Models.InvaderBullet`, with its own odds of being fired, its own way of aiming and, if it is not the normal one, its own speed; the mines share `Models.Mine` |
-| `Models.FuelTank` | A tank in a corner that fills up the ship when touched, and then is empty for a while |
-| `Models.LevelSign` | The sign with the number of the level that begins |
-| `Models.GameOver` | The words of the end, which grow while a sad scale goes down |
-| `Models.ShipShield` | The shield that covers the ship for a second when it appears and when it refuels |
-| `Models.Shield` | A shield of an invader, given by the one above or below, the one away from the ship: it rises when a bullet of the ship is near, stops it and reloads |
-| `Sprite` | A picture of one or more frames (stills of its animation), stored as bitmaps: one per frame and direction, and a colour per frame. It never changes, so several models can share it |
+| `Entity` | An entity of the world: an anchor, a direction, a speed and some pieces, each one a sprite with its relative position, the ticks of each frame and whether it is seen; a state machine of its own (`setState()` changes the state, and `enter()` and `exit()` say what happens on entering it and on leaving it); `step()` moves it when it is its turn, `paint()` paints it and `onCollision()` tells it what to do when it touches others |
+| `EntityPilot` | Takes an entity to what it wants: it keeps the heading and the speed to reach, and brings the real ones closer, the heading at each turn and the speed at each move. It moves the entity only in the eight directions, or at any angle |
+| `Entities` | The factory of the entities of this game: `ship()` makes the ship with its bullets and `addInvaders()` all the invaders, already in their rows, each one at the scale `SCALE` |
+| `Entities.Ship`, `Entities.Invader1`…`Entities.Invader6`, `Entities.Bullet`, `Entities.AimedBullet`, `Entities.BarrierBullet`, `Entities.RandomBullet`, `Entities.DriftingMine`, `Entities.VerticalMine` | The entities of this game: each one extends `Entity` with its pieces, named in an enum, its states, and what only it can do: thrust, fire... Each invader class extends `Entities.Invader`, which marches in the direction all of them share and turns them all around at the edge, with its own sprite and colour. Each type of invader bullet extends `Entities.InvaderBullet`, with its own odds of being fired, its own way of aiming and, if it is not the normal one, its own speed; the mines share `Entities.Mine` |
+| `Entities.FuelTank` | A tank in a corner that fills up the ship when touched, and then is empty for a while |
+| `Entities.LevelSign` | The sign with the number of the level that begins |
+| `Entities.GameOver` | The words of the end, which grow while a sad scale goes down |
+| `Entities.ShipShield` | The shield that covers the ship for a second when it appears and when it refuels |
+| `Entities.Shield` | A shield of an invader, given by the one above or below, the one away from the ship: it rises when a bullet of the ship is near, stops it and reloads |
+| `Sprite` | A picture of one or more frames (stills of its animation), stored as bitmaps: one per frame and direction, and a colour per frame. It never changes, so several entities can share it |
 | `Drawings` | The game's pictures as text: `#` is the contour and the other marks are fills with their intensity (`*` 75%, `X` 50%, `x` 25%, `.` 15%) |
 | `SpriteBuilder` | Turns the drawings into sprites; see [How a sprite is turned](#how-a-sprite-is-turned) |
-| `Palette` | Named colours as packed RGB, shared by model and picture, no JavaFX dependency |
+| `Palette` | Named colours as packed RGB, shared by the rules and the picture, no JavaFX dependency |
 | `Direction` | The sixteen directions, with turns and opposites |
 | `Images` | Loads images from the classpath; a missing file answers `null`, never throws. Also mirrors, quarter-turn rotations and region copies, as plain pixel loops. Its `CellImage` holds one and stamps it on the grid, one pixel per cell |
 | `Sound` | The audio contract the rules see: clips, notes, `SILENT` |
@@ -182,12 +182,12 @@ src/
         Keyboard.java      keys held down right now
         WorldRenderer.java frame upload and drawing helpers
         CellGrid.java      background, framebuffer, stamps, wrap from side to side
-        Simulation.java    replaceable game model (a ship that hunts rows of invaders)
+        Simulation.java    the rules, replaceable (a ship that hunts rows of invaders)
         Background.java    stars that go the opposite way to the ship
         Scoreboard.java    score, lives, fuel and bullets left
-        Model.java         a model: sprites, position, heading, speed, states, collisions
-        ModelPilot.java    takes a model, little by little, to the heading and speed it wants
-        Models.java        the models of this game: the ship, the invaders and their bullets
+        Entity.java        an entity: sprites, position, heading, speed, states, collisions
+        EntityPilot.java   takes an entity, little by little, to the heading and speed it wants
+        Entities.java      the entities of this game: the ship, the invaders and their bullets
         Sprite.java        frames, bitmaps per direction, colour per frame
         Drawings.java      the game's pictures, drawn as text
         SpriteBuilder.java turns the drawings into sprites
@@ -212,30 +212,30 @@ build/                     compiled classes and resources (generated, not versio
   returns them ready to stamp, as `hull(scale)` and `invader(kind, scale)` do:
   call `spriteOf` with one drawing and one colour per frame, and the number of
   directions: 8, 4, or 1 for a picture that never turns.
-- Write a class that extends `Model`, in `Models`, for each visible thing, and a
-  method of `Models` that makes it: how often and how
+- Write a class that extends `Entity`, in `Entities`, for each visible thing, and a
+  method of `Entities` that makes it: how often and how
   much it moves, `ticksPerMove` and `cellsPerMove`, how often and how much it
   turns, `ticksPerTurn` (1 unless given) and `degreesPerTurn` (45 unless given). `addPiece(name, sprite, x, y, frameTicks)` gives it each
   of its sprites, at a position relative to its anchor, with the ticks that each frame
   is seen, and the name, a value of an
   enum of its own, is how the other methods call that piece. The rules say
-  what the model wants to its `pilot`: `aimAt()` to go to a cell and `setTargetTicksPerMove()`
-  for its speed. A model moves only in the eight main directions unless its pilot is told
-  `allowAnyAngle()`. Call `step()` on every tick: the model turns, moves
+  what the entity wants to its `pilot`: `aimAt()` to go to a cell and `setTargetTicksPerMove()`
+  for its speed. An entity moves only in the eight main directions unless its pilot is told
+  `allowAnyAngle()`. Call `step()` on every tick: the entity turns, moves
   and changes speed when it is time for it, and answers whether it moved.
   The faster it goes, the further ahead of its anchor it is painted. `place()` sets
   its position at once, `face()` its direction and `showOnly()` its visible pieces.
-  Each model has an enum of states, each lasting so many ticks, 0 for ever, and
+  Each entity has an enum of states, each lasting so many ticks, 0 for ever, and
   `nextState()` is the one it goes into when a state lasts out. `setState()`
-  changes the state, and `enter()` and `exit()` say what the model does on entering a
+  changes the state, and `enter()` and `exit()` say what the entity does on entering a
   state and on leaving it, as the explosion of the ship and the invaders does; what
-  it does on each tick goes in its `step()`. `onCollision(models, action)` makes
-  it look, at the end of every step, whether it touches any model of a list, and do
+  it does on each tick goes in its `step()`. `onCollision(entities, action)` makes
+  it look, at the end of every step, whether it touches any entity of a list, and do
   something with it: rectangles first, then cell by cell. `setSolid()` leaves a
   piece out, such as a flame. The animations start with the
-  state: one that lasts as long as its frames, like an explosion, shows them once. `Model.paint()` stamps
+  state: one that lasts as long as its frames, like an explosion, shows them once. `Entity.paint()` stamps
   every shown piece in the bitmap of its direction, its relative position
-  turned with the model.
+  turned with the entity.
 - Load PNGs with `Images.load`, wrap them in `Images.CellImage` and stamp them with
   its `stamp`, inside `Simulation.paintImages()`; derive variants with its other methods (mirrors, rotations, region copies).
 - Play sounds from the rules through the `Sound` field: `play("file.wav")` for an

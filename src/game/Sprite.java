@@ -13,8 +13,8 @@ import java.util.Map;
  * that looks the same whichever way it faces marks no direction: all its bitmaps are frames.
  * A bitmap has no colour of its own: each frame has one, the same in every direction.
  *
- * <p>It never changes once built, so all the models that look the same share one sprite. Where
- * it is, which way it faces and which frame it shows belong to the {@link Model}.
+ * <p>It never changes once built, so all the entities that look the same share one sprite. Where
+ * it is, which way it faces and which frame it shows belong to the {@link Entity}.
  */
 final class Sprite {
 

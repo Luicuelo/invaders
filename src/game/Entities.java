@@ -11,12 +11,12 @@ import game.Sound.Tune;
 /**
  * The things of this game, to be replaced when building another one: {@link Ship}, {@link Invader}
  * with its classes {@link Invader1} to {@link Invader6}, {@link Shield}, {@link Bullet}, and {@link InvaderBullet}
- * with a class for each type. Each one says how it looks, moves and sounds; what they have in common is in {@link Model}.
+ * with a class for each type. Each one says how it looks, moves and sounds; what they have in common is in {@link Entity}.
  *
  * <p>It is also the factory that makes them: the rules ask it for the ship and the invaders, and it gives
  * them the world where they live, the sound and their scale.
  */
-final class Models {
+final class Entities {
     /** Cells of a bitmap per cell of a drawing: one leaves everything as it is drawn, two doubles it. */
     private static final int SCALE = 1;
     /** Invaders in each row; each class has its own row. */
@@ -25,7 +25,7 @@ final class Models {
     private final CellGrid cells;
     private final Sound sound;
 
-    Models(CellGrid cells, Sound sound) {
+    Entities(CellGrid cells, Sound sound) {
         this.cells = cells;
         this.sound = sound;
     }
@@ -107,7 +107,7 @@ final class Models {
      * hit, it explodes like an invader, and when the explosion ends it comes back to where it
      * started.
      */
-    static final class Ship extends Model {
+    static final class Ship extends Entity {
         /** The pieces of the ship. */
         private enum Part { HULL, FLAME, EXPLOSION }
 
@@ -116,7 +116,7 @@ final class Models {
         private static final int EXPLOSION_FRAME_TICKS = 10;
 
         /** The states of the ship: at rest, with the thruster on, or exploding. */
-        enum State implements Model.State {
+        enum State implements Entity.State {
             NORMAL(0), THRUSTING(0),
             EXPLODING(Drawings.EXPLOSION.length * EXPLOSION_FRAME_TICKS);
 
@@ -192,7 +192,7 @@ final class Models {
 
         /** What the ship shows, how it goes and what it sounds on entering each state. */
         @Override
-        void enter(Model.State next) {
+        void enter(Entity.State next) {
             switch ((State) next) {
                 case NORMAL -> {
                     showOnly(Part.HULL);
@@ -215,7 +215,7 @@ final class Models {
 
         /** On leaving the thruster its hiss stops; on leaving the explosion the ship appears again. */
         @Override
-        void exit(Model.State left) {
+        void exit(Entity.State left) {
             if (left == State.THRUSTING) {
                 sound.stop(Instrument.ENGINE);
             } else if (left == State.EXPLODING) {
@@ -309,12 +309,12 @@ final class Models {
      * The shield of the ship: it covers the ship for a second when it appears, so that it does not
      * die at once, and when it refuels. Meanwhile the ship can move and fire.
      */
-    static final class ShipShield extends Model {
+    static final class ShipShield extends Entity {
         /** The only piece of the shield. */
         private enum Part { OVAL }
 
         /** The states of the shield: up for a second, and down. */
-        enum State implements Model.State {
+        enum State implements Entity.State {
             UP(60), DOWN(0);
 
             private final int ticks;
@@ -340,7 +340,7 @@ final class Models {
         private ShipShield(Ship ship, int scale) {
             super(ship.cells, 1, 0);    // it does not move: the ship takes it along
             this.ship = ship;
-            // Always facing north, it is painted one cell up: see Model.lead. So one cell down here.
+            // Always facing north, it is painted one cell up: see Entity.lead. So one cell down here.
             addPiece(Part.OVAL, SpriteBuilder.shield(Palette.WHITE, scale), 0, 1, 5);
             cover();
             setState(State.UP);
@@ -352,7 +352,7 @@ final class Models {
         }
 
         @Override
-        void enter(Model.State next) {
+        void enter(Entity.State next) {
             switch ((State) next) {
                 case UP -> showOnly(Part.OVAL);
                 case DOWN -> showOnly();    // nothing
@@ -364,12 +364,12 @@ final class Models {
      * A fuel tank: when the ship touches it, it fills up the ship and is left empty, very faint, for
      * six seconds.
      */
-    static final class FuelTank extends Model {
+    static final class FuelTank extends Entity {
         /** The pieces of the tank: only one is seen at a time. */
         private enum Part { FULL, EMPTY }
 
         /** The states of the tank: ready to be used, or filling up again. */
-        enum State implements Model.State {
+        enum State implements Entity.State {
             FULL(0), EMPTY(360);
 
             private final int ticks;
@@ -407,7 +407,7 @@ final class Models {
         }
 
         @Override
-        void enter(Model.State next) {
+        void enter(Entity.State next) {
             switch ((State) next) {
                 case FULL -> showOnly(Part.FULL);
                 case EMPTY -> showOnly(Part.EMPTY);
@@ -429,7 +429,7 @@ final class Models {
      * around and takes them all one row down, or up once they have reached the bottom. When it is hit, it explodes and then is gone for good. Each
      * class of invader extends this one with its own sprite and colour.
      */
-    static class Invader extends Model {
+    static class Invader extends Entity {
         /**
          * The march, one note per step, common to all the invaders. The notes are those of the 1978
          * arcade machine, which was a little out of tune, put in tune and one octave lower. Each one
@@ -451,7 +451,7 @@ final class Models {
         /**
          * The states of an invader: on the march, exploding, and gone, when the explosion ends.
          */
-        enum State implements Model.State {
+        enum State implements Entity.State {
             MARCH(0), EXPLODING(Drawings.EXPLOSION.length * EXPLOSION_FRAME_TICKS), GONE(0);
 
             private final int ticks;
@@ -507,7 +507,7 @@ final class Models {
 
         /** What the invader shows and how it goes on entering each state. */
         @Override
-        void enter(Model.State next) {
+        void enter(Entity.State next) {
             switch ((State) next) {
                 case GONE -> showOnly();    // nothing
                 case MARCH -> {
@@ -552,7 +552,7 @@ final class Models {
         }
 
         /** Whether something is closer to it than the next invader. */
-        boolean isNear(Model other) {
+        boolean isNear(Entity other) {
             return Math.hypot(other.column() - column(), other.row() - row()) < spacing();
         }
 
@@ -693,12 +693,12 @@ final class Models {
      * A bullet of the ship: a stick that flies almost straight, faster than the ship. It is never
      * destroyed: when it hits something or leaves the world it reloads, and it can be fired again.
      */
-    static final class Bullet extends Model {
+    static final class Bullet extends Entity {
         /** The only piece of the bullet. */
         private enum Part { STICK }
 
         /** The states of a bullet: waiting in the ship, in flight, or reloading for a second. */
-        enum State implements Model.State {
+        enum State implements Entity.State {
             READY(0), FLYING(0), RELOADING(60);
 
             private final int ticks;
@@ -732,7 +732,7 @@ final class Models {
 
         /** Only in flight is it seen, and only what is seen collides. */
         @Override
-        void enter(Model.State next) {
+        void enter(Entity.State next) {
             switch ((State) next) {
                 case READY, RELOADING -> {
                     showOnly();    // nothing
@@ -773,7 +773,7 @@ final class Models {
      * A shield of an invader: an oval that covers it, given with a ray by the invader above or by the
      * one below. It stops one bullet of the ship, and then, or if nothing hits it, it has to reload.
      */
-    static final class Shield extends Model {
+    static final class Shield extends Entity {
         /** The pieces of the shield: they have the colour of the invader that gives it. */
         private enum Part { OVAL_FROM_ABOVE, RAY_FROM_ABOVE, OVAL_FROM_BELOW, RAY_FROM_BELOW }
 
@@ -785,7 +785,7 @@ final class Models {
          * The states of a shield: waiting, up, seen a little longer after stopping a bullet, and
          * reloading for five seconds. The oval grows and shrinks once while it is up, and once more when hit.
          */
-        enum State implements Model.State {
+        enum State implements Entity.State {
             READY(0), UP(4 * OVAL_FRAME_TICKS), HIT(4 * OVAL_FRAME_TICKS), RELOADING(300);
 
             private final int ticks;
@@ -813,7 +813,7 @@ final class Models {
             super(invader.cells, 1, 0);    // it does not move: the invader takes it along
             this.invader = invader;
             int halfway = invader.spacing() / 2;    // to the next invader, where the ray is
-            // Always facing north, it is painted one cell up: see Model.lead. So one cell down here.
+            // Always facing north, it is painted one cell up: see Entity.lead. So one cell down here.
             if (kind > 0) {
                 addPiece(Part.OVAL_FROM_ABOVE, SpriteBuilder.shield(kind - 1, scale), 0, 1, OVAL_FRAME_TICKS);
                 addPiece(Part.RAY_FROM_ABOVE, SpriteBuilder.shieldRay(kind - 1, scale), 0, 1 - halfway,
@@ -851,7 +851,7 @@ final class Models {
         }
 
         @Override
-        void enter(Model.State next) {
+        void enter(Entity.State next) {
             switch ((State) next) {
                 case READY, RELOADING -> showOnly();    // nothing
                 case UP -> { }    // what it shows depends on who gives it: see riseFrom
@@ -870,7 +870,7 @@ final class Models {
      * world, it can be fired again. Each type of bullet extends this one with its own die, its own way
      * of aiming and, if it is not the normal one, its own speed.
      */
-    abstract static class InvaderBullet extends Model {
+    abstract static class InvaderBullet extends Entity {
         /** The pieces of the bullet. Only the mine has an explosion. */
         enum Part { BODY, EXPLOSION }
 
@@ -879,7 +879,7 @@ final class Models {
         static final int EXPLOSION_FRAME_TICKS = 6;
 
         /** The states of the bullet: waiting in the invader, in flight, or exploding, only the mine. */
-        enum State implements Model.State {
+        enum State implements Entity.State {
             READY(0), FLYING(0), EXPLODING(Drawings.MINE_EXPLOSION.length * EXPLOSION_FRAME_TICKS);
 
             private final int ticks;
@@ -945,7 +945,7 @@ final class Models {
 
         /** Only in flight is it seen, and only what is seen collides. */
         @Override
-        void enter(Model.State next) {
+        void enter(Entity.State next) {
             switch ((State) next) {
                 case READY -> {
                     showOnly();    // nothing
@@ -1060,7 +1060,7 @@ final class Models {
         }
 
         @Override
-        void enter(Model.State next) {
+        void enter(Entity.State next) {
             super.enter(next);
             if (next == State.EXPLODING) {
                 showOnly(Part.EXPLOSION);
@@ -1106,7 +1106,7 @@ final class Models {
     }
 
     /** The sign that says which level begins: it grows, stays for a moment and disappears. */
-    static final class LevelSign extends Model {
+    static final class LevelSign extends Entity {
         /** The only piece of the sign. */
         private enum Part { WORDS }
 
@@ -1115,7 +1115,7 @@ final class Models {
         private static final int SIZE_TICKS = 8;
 
         /** The states: it waits for the first tick, is seen, and is gone. */
-        enum State implements Model.State {
+        enum State implements Entity.State {
             WAITING(1), SHOWN(SIZES.length * SIZE_TICKS), GONE(0);
 
             private final int ticks;
@@ -1143,7 +1143,7 @@ final class Models {
         }
 
         @Override
-        void enter(Model.State next) {
+        void enter(Entity.State next) {
             switch ((State) next) {
                 case WAITING, GONE -> showOnly();    // nothing
                 case SHOWN -> showOnly(Part.WORDS);
@@ -1152,7 +1152,7 @@ final class Models {
     }
 
     /** The words of the end of the game: they grow, with a sad scale going down, and stay there. */
-    static final class GameOver extends Model {
+    static final class GameOver extends Entity {
         /** The pieces: the words while they grow, one size per frame, and at their full size. */
         private enum Part { GROWING, BIG }
 
@@ -1160,7 +1160,7 @@ final class Models {
         private static final int SIZE_TICKS = 15;
 
         /** The states: hidden while the game goes on, growing up to six times their size, and still. */
-        enum State implements Model.State {
+        enum State implements Entity.State {
             HIDDEN(0), GROWING(6 * SIZE_TICKS), BIG(0);
 
             private final int ticks;
@@ -1202,7 +1202,7 @@ final class Models {
         }
 
         @Override
-        void enter(Model.State next) {
+        void enter(Entity.State next) {
             switch ((State) next) {
                 case HIDDEN -> showOnly();    // nothing
                 case GROWING -> showOnly(Part.GROWING);

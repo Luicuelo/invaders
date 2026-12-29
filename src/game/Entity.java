@@ -5,39 +5,39 @@ import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * A model of the world: some pieces, each one a sprite at a position relative to the model's
+ * An entity of the world: some pieces, each one a sprite at a position relative to the entity's
  * anchor, and one heading shared by all of them. The sprites are fixed pictures that several
- * models can share; everything that changes is kept here: the anchor, the heading and the speed,
+ * entities can share; everything that changes is kept here: the anchor, the heading and the speed,
  * and in each {@link Piece}, whether it is seen. The heading and the speed it wants to reach are in
- * its {@link ModelPilot}.
+ * its {@link EntityPilot}.
  *
- * <p>The things of the game are in {@link Models}. Each one extends this class, adds its pieces with
+ * <p>The things of the game are in {@link Entities}. Each one extends this class, adds its pieces with
  * {@link #addPiece} and names them with an enum of its own. The methods about one piece take its
  * name.
  */
-class Model {
+class Entity {
     /**
-     * A state of a model. Each model has an enum with its own.
+     * A state of an entity. Each entity has an enum with its own.
      */
     interface State {
         /** Ticks it lasts, 0 for ever. */
         int duration();
 
-        /** The state the model goes into when this one lasts out. */
+        /** The state the entity goes into when this one lasts out. */
         State nextState();
     }
 
-    /** The world where the model lives: it moves over it, collides in it and is painted on it. */
+    /** The world where the entity lives: it moves over it, collides in it and is painted on it. */
     final CellGrid cells;
-    /** What the model is made of, the main piece first. */
+    /** What the entity is made of, the main piece first. */
     private final List<Piece> pieces = new ArrayList<>();
-    /** Anchor of the model in the grid. It can lie between two cells: it is painted in the nearest. */
+    /** Anchor of the entity in the grid. It can lie between two cells: it is painted in the nearest. */
     private double column;
     private double row;
-    /** Whether the last move took the model to an edge of the world, any of the four. */
+    /** Whether the last move took the entity to an edge of the world, any of the four. */
     private boolean crossedEdge;
     /**
-     * Where the model goes, in degrees clockwise from north. It is painted facing the closest of
+     * Where the entity goes, in degrees clockwise from north. It is painted facing the closest of
      * the sixteen directions; see {@link #direction}.
      */
     double heading;
@@ -47,13 +47,13 @@ class Model {
     int ticksPerMove;
     /** Cells the anchor advances in one move. */
     private int cellsPerMove;
-    /** Takes the heading and the speed, little by little, to the ones the model wants. */
-    final ModelPilot pilot;
-    /** What to do when it touches other models: one rule for each call to {@link #onCollision}. */
+    /** Takes the heading and the speed, little by little, to the ones the entity wants. */
+    final EntityPilot pilot;
+    /** What to do when it touches other entities: one rule for each call to {@link #onCollision}. */
     private final List<CollisionRule> collisionRules = new ArrayList<>();
 
-    /** Which models to look for, and what to do with each one that is touched. */
-    private record CollisionRule(List<? extends Model> others, Consumer<Model> action) { }
+    /** Which entities to look for, and what to do with each one that is touched. */
+    private record CollisionRule(List<? extends Entity> others, Consumer<Entity> action) { }
 
     /** The state it is in now, and the iteration it went into it. */
     private State state;
@@ -68,26 +68,26 @@ class Model {
      * @param ticksPerTurn   ticks between one turn and the next: the higher, the heavier it feels
      * @param degreesPerTurn degrees it turns at most in one turn: the fewer, the wider its curves
      */
-    Model(CellGrid cells, int ticksPerMove, int cellsPerMove, int ticksPerTurn, double degreesPerTurn) {
+    Entity(CellGrid cells, int ticksPerMove, int cellsPerMove, int ticksPerTurn, double degreesPerTurn) {
         this.cells = cells;
         baseTicksPerMove = ticksPerMove;
         this.ticksPerMove = ticksPerMove;
         this.cellsPerMove = cellsPerMove;
-        pilot = new ModelPilot(this, ticksPerTurn, degreesPerTurn);
+        pilot = new EntityPilot(this, ticksPerTurn, degreesPerTurn);
     }
 
-    /** A model that turns from one of the sixteen directions to the next. */
-    Model(CellGrid cells, int ticksPerMove, int cellsPerMove, int ticksPerTurn) {
+    /** An entity that turns from one of the sixteen directions to the next. */
+    Entity(CellGrid cells, int ticksPerMove, int cellsPerMove, int ticksPerTurn) {
         this(cells, ticksPerMove, cellsPerMove, ticksPerTurn, Direction.DEGREES_APART);
     }
 
     /** The same, and it can turn on every tick. */
-    Model(CellGrid cells, int ticksPerMove, int cellsPerMove) {
+    Entity(CellGrid cells, int ticksPerMove, int cellsPerMove) {
         this(cells, ticksPerMove, cellsPerMove, 1);
     }
 
     /**
-     * Changes the state of the model: it leaves the one it is in, enters the new one, and the
+     * Changes the state of the entity: it leaves the one it is in, enters the new one, and the
      * time of the new one starts at the iteration of the last step.
      */
     void setState(State next) {
@@ -102,30 +102,30 @@ class Model {
         enter(next);
     }
 
-    /** What the model does on entering a state: the parts it shows, its speed, its sounds. */
+    /** What the entity does on entering a state: the parts it shows, its speed, its sounds. */
     void enter(State state) {
     }
 
-    /** What the model does on leaving a state. */
+    /** What the entity does on leaving a state. */
     void exit(State state) {
     }
 
-    /** The state the model is in now. */
+    /** The state the entity is in now. */
     State state() {
         return state;
     }
 
-    /** Ticks since the model went into its state. */
+    /** Ticks since the entity went into its state. */
     long stateTicks() {
         return now - stateStart;
     }
 
     /**
-     * Adds a piece to the model. The first one is the main one, which gives it its size.
+     * Adds a piece to the entity. The first one is the main one, which gives it its size.
      *
-     * @param name       value of the enum of the model that names the piece
+     * @param name       value of the enum of the entity that names the piece
      * @param sprite     its picture
-     * @param x          cells from the anchor to its centre, to the right, with the model facing north
+     * @param x          cells from the anchor to its centre, to the right, with the entity facing north
      * @param y          the same, down
      * @param frameTicks ticks that each frame of its animation is seen
      */
@@ -144,10 +144,10 @@ class Model {
                 return piece;
             }
         }
-        throw new IllegalArgumentException("The model has no piece " + name);
+        throw new IllegalArgumentException("The entity has no piece " + name);
     }
 
-    /** Moves the anchor of the model to the given cell. */
+    /** Moves the anchor of the entity to the given cell. */
     void place(int column, int row) {
         this.column = column;
         this.row = row;
@@ -169,17 +169,17 @@ class Model {
     }
 
     /**
-     * One tick of the model: it turns, moves and changes speed, each thing when it is time for
+     * One tick of the entity: it turns, moves and changes speed, each thing when it is time for
      * it. At the end it looks for collisions, even if it has not moved: the others may
      * have come to it.
      *
      * <p>At the start it checks the time of its state: if the state lasts and its ticks are over,
-     * it goes into the next one. The {@link ModelPilot} turns it, and changes its speed at each move.
-     * When the model slows down its lead loses one cell, and the one that the anchor advances
+     * it goes into the next one. The {@link EntityPilot} turns it, and changes its speed at each move.
+     * When the entity slows down its lead loses one cell, and the one that the anchor advances
      * makes up for it: the picture never goes backwards.
      *
      * @param iterations ticks taken so far
-     * @return whether the model has moved
+     * @return whether the entity has moved
      */
     boolean step(long iterations) {
         now = iterations;
@@ -224,7 +224,7 @@ class Model {
         return position < cells.columns() ? position : position - cells.columns();
     }
 
-    /** The closest row where the whole model fits between the top and the bottom. */
+    /** The closest row where the whole entity fits between the top and the bottom. */
     private double keepInside(double position) {
         return Math.max(radius(), Math.min(position, cells.rows() - 1 - radius()));
     }
@@ -233,7 +233,7 @@ class Model {
         return crossedEdge;
     }
 
-    /** Turns the model at once, and it wants to stay like that. */
+    /** Turns the entity at once, and it wants to stay like that. */
     void face(Direction direction) {
         heading = direction.degrees();
         pilot.keepHeading();
@@ -249,7 +249,7 @@ class Model {
         return pieces.get(0).sprite.getWidth(0) / 2;
     }
 
-    /** Shows these pieces of the model and hides all the others. */
+    /** Shows these pieces of the entity and hides all the others. */
     void showOnly(Enum<?>... names) {
         for (Piece piece : pieces) {
             piece.shown = false;
@@ -259,35 +259,35 @@ class Model {
         }
     }
 
-    /** Makes one piece of the model collide or not. All of them do unless told otherwise. */
+    /** Makes one piece of the entity collide or not. All of them do unless told otherwise. */
     void setSolid(Enum<?> name, boolean solid) {
         piece(name).solid = solid;
     }
 
     /**
-     * Cells the model is painted ahead of its anchor, to give a feeling of speed: 1 at the normal
+     * Cells the entity is painted ahead of its anchor, to give a feeling of speed: 1 at the normal
      * speed, and one more for each tick that its moves have come closer.
      */
     private int lead() {
         return baseTicksPerMove + 1 - ticksPerMove;
     }
 
-    /** Column where the model is seen: its anchor plus the lead. */
+    /** Column where the entity is seen: its anchor plus the lead. */
     int paintedColumn() {
         return columnAhead(0);
     }
 
-    /** Row where the model is seen: its anchor plus the lead, without leaving the world. */
+    /** Row where the entity is seen: its anchor plus the lead, without leaving the world. */
     int paintedRow() {
         return (int) keepInside(rowAhead(0));
     }
 
-    /** Column of the point some cells in front of the place where the model is seen. */
+    /** Column of the point some cells in front of the place where the entity is seen. */
     int columnAhead(int distance) {
         return (int) Math.round(column) + along(direction().dx(), lead() + distance);
     }
 
-    /** Row of the point some cells in front of the place where the model is seen. */
+    /** Row of the point some cells in front of the place where the entity is seen. */
     int rowAhead(int distance) {
         return (int) Math.round(row) + along(direction().dy(), lead() + distance);
     }
@@ -302,7 +302,7 @@ class Model {
         return (int) Math.round(axis * distance);
     }
 
-    /** Paints every piece that is shown. Painting changes nothing in the model. */
+    /** Paints every piece that is shown. Painting changes nothing in the entity. */
     void paint() {
         for (Piece piece : pieces) {
             piece.paint();
@@ -310,27 +310,27 @@ class Model {
     }
 
     /**
-     * From now on, at the end of every step, the model looks whether it touches any of the others,
+     * From now on, at the end of every step, the entity looks whether it touches any of the others,
      * and does something with each one that it touches. Each call adds a rule to the ones it had.
      *
-     * @param action what to do; it receives the model that has been touched
+     * @param action what to do; it receives the entity that has been touched
      */
-    void onCollision(List<? extends Model> others, Consumer<Model> action) {
+    void onCollision(List<? extends Entity> others, Consumer<Entity> action) {
         collisionRules.add(new CollisionRule(others, action));
     }
 
     private void checkCollisions() {
         for (CollisionRule rule : collisionRules) {
-            for (Model other : collisions(rule.others())) {
+            for (Entity other : collisions(rule.others())) {
                 rule.action().accept(other);
             }
         }
     }
 
-    /** The models of the list that this one touches now, itself apart. */
-    List<Model> collisions(List<? extends Model> models) {
-        List<Model> touched = new ArrayList<>();
-        for (Model other : models) {
+    /** The entities of the list that this one touches now, itself apart. */
+    List<Entity> collisions(List<? extends Entity> entities) {
+        List<Entity> touched = new ArrayList<>();
+        for (Entity other : entities) {
             if (other != this && touches(other)) {
                 touched.add(other);
             }
@@ -339,10 +339,10 @@ class Model {
     }
 
     /**
-     * Whether this model and the other paint the same cell. The rectangles go first: they are quick
+     * Whether this entity and the other paint the same cell. The rectangles go first: they are quick
      * to compare and leave very few pieces to look at cell by cell.
      */
-    boolean touches(Model other) {
+    boolean touches(Entity other) {
         for (Piece mine : pieces) {
             for (Piece theirs : other.pieces) {
                 if (mine.collides() && theirs.collides() && mine.isNear(theirs) && mine.touches(theirs)) {
@@ -355,7 +355,7 @@ class Model {
 
     /**
      * Cells from one column to another by the shorter way round the world: negative to the left. Two
-     * models on the left and right edges are close to each other.
+     * entities on the left and right edges are close to each other.
      */
     private int shortWay(int from, int to) {
         int columns = cells.columns();
@@ -363,11 +363,11 @@ class Model {
     }
 
     /**
-     * One piece of the model: a sprite in its place, and how it is now. It sees the direction and the
-     * position of its model, so it goes wherever the model goes.
+     * One piece of the entity: a sprite in its place, and how it is now. It sees the direction and the
+     * position of its entity, so it goes wherever the entity goes.
      */
     private final class Piece {
-        /** The value of the enum of the model that names it. */
+        /** The value of the enum of the entity that names it. */
         private final Enum<?> name;
         private final Sprite sprite;
         /**
@@ -395,7 +395,7 @@ class Model {
         }
 
         /**
-         * The frame it shows now. Its animation starts with the state of the model, and after the last
+         * The frame it shows now. Its animation starts with the state of the entity, and after the last
          * frame it goes back to the first, unless the state has ended by then.
          */
         private int frame() {
@@ -436,7 +436,7 @@ class Model {
             return shown && solid;
         }
 
-        /** Whether its rectangle overlaps that of a piece of another model. */
+        /** Whether its rectangle overlaps that of a piece of another entity. */
         boolean isNear(Piece other) {
             int dx = shortWay(left(), other.left());
             int dy = other.top() - top();
