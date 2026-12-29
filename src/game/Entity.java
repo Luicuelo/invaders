@@ -2,6 +2,7 @@ package game;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
@@ -51,10 +52,15 @@ class Entity {
     /** Takes the heading and the speed, little by little, to the ones the entity wants. */
     final EntityPilot pilot;
     /** What to do when it touches others or has them near: one rule for each {@link #onCollision} or {@link #onNear}. */
-    private final List<CollisionRule> collisionRules = new ArrayList<>();
+    private final List<CollisionRule<?>> collisionRules = new ArrayList<>();
 
     /** Which entities to look for, which of them count, and what to do with each one that does. */
-    private record CollisionRule(List<? extends Entity> others, Predicate<Entity> counts, Consumer<Entity> action) { }
+    private record CollisionRule<T extends Entity>(List<T> others, Predicate<Entity> counts, Consumer<T> action) {
+        void check(Entity entity) {
+            List<T> found = others.stream().filter(other -> other != entity && counts.test(other)).toList();
+            found.forEach(action);
+        }
+    }
 
     /** The state it is in now, and the iteration it went into it. */
     private State state;
@@ -316,23 +322,33 @@ class Entity {
      *
      * @param action what to do; it receives the entity that has been touched
      */
-    void onCollision(List<? extends Entity> others, Consumer<Entity> action) {
-        collisionRules.add(new CollisionRule(others, this::touches, action));
+    <T extends Entity> void onCollision(List<T> others, Consumer<T> action) {
+        collisionRules.add(new CollisionRule<>(others, this::touches, action));
+    }
+
+    /**
+     * One rule for a whole list: what to do when any of them touches any of the others.
+     *
+     * @param action what to do; it receives the two that touch, first the one of the first list
+     */
+    static <A extends Entity, B extends Entity> void onCollision(List<A> ones, List<B> others,
+            BiConsumer<A, B> action) {
+        for (A one : ones) {
+            one.onCollision(others, other -> action.accept(one, other));
+        }
     }
 
     /**
      * The same, with each one that is closer than some cells, even if it does not touch it. The rules
      * are checked in the order they are added.
      */
-    void onNear(List<? extends Entity> others, int distance, Consumer<Entity> action) {
-        collisionRules.add(new CollisionRule(others, other -> isNear(other, distance), action));
+    <T extends Entity> void onNear(List<T> others, int distance, Consumer<T> action) {
+        collisionRules.add(new CollisionRule<>(others, other -> isNear(other, distance), action));
     }
 
     private void checkCollisions() {
-        for (CollisionRule rule : collisionRules) {
-            List<? extends Entity> found = rule.others().stream()
-                    .filter(other -> other != this && rule.counts().test(other)).toList();
-            found.forEach(rule.action());
+        for (CollisionRule<?> rule : collisionRules) {
+            rule.check(this);
         }
     }
 

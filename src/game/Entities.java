@@ -234,6 +234,9 @@ final class Entities {
             } else if (!hasFullTank()) {
                 fuel++;
             }
+            for (Bullet bullet : bullets) {
+                bullet.step(iterations);
+            }
             shield.step(iterations);    // before the ship, to stop what would reach it
             boolean moved = super.step(iterations);
             shield.cover();
@@ -245,11 +248,25 @@ final class Entities {
             return state() != State.EXPLODING && shield.state() == ShipShield.State.DOWN;
         }
 
-        /** Paints the shield under the ship, which is seen through it. */
+        /** Paints its bullets, and the shield under the ship, which is seen through it. */
         @Override
         void paint() {
+            for (Bullet bullet : bullets) {
+                bullet.paint();
+            }
             shield.paint();
             super.paint();
+        }
+
+        /**
+         * It wants to go towards a cell, and so do its bullets, but they turn so little that they nearly
+         * always leave the world before they can turn back.
+         */
+        void aimAt(int column, int row) {
+            pilot.aimAt(column, row);
+            for (Bullet bullet : bullets) {
+                bullet.pilot.aimAt(column, row);
+            }
         }
 
         /** The keys turn it to the next direction: at once, and again every five ticks while held. */
@@ -512,6 +529,11 @@ final class Entities {
             shield = new Shield(this, kind, scale);
         }
 
+        /** Its bullets, if they are mines, which can be shot. Only some classes of invader have them. */
+        List<InvaderBullet> getMines() {
+            return List.of();
+        }
+
         /** It appears in a place, as at the start of the game: marching slowly to the right, with nothing fired. */
         void appear(int column, int row) {
             place(column, row);
@@ -548,6 +570,9 @@ final class Entities {
          */
         @Override
         boolean step(long iterations) {
+            for (InvaderBullet bullet : bullets) {
+                bullet.step(iterations);    // they fly on even when the invader is gone
+            }
             shield.step(iterations);    // before the invader, to stop the bullets that would reach it
             switch ((State) state()) {
                 case EXPLODING -> {
@@ -648,6 +673,11 @@ final class Entities {
             super(cells, 0, sound, invaders, scale, 10);
             bullets.add(new VerticalMine(this, ship, SpriteBuilder.mine(0, scale), SpriteBuilder.mineExplosion(scale)));
         }
+
+        @Override
+        List<InvaderBullet> getMines() {
+            return bullets;
+        }
     }
 
     /** The long-armed invader, in slate blue. It fires a {@link BarrierBullet}. */
@@ -689,6 +719,11 @@ final class Entities {
         private Invader6(CellGrid cells, Sound sound, List<Invader> invaders, int scale) {
             super(cells, 5, sound, invaders, scale, 10);
             bullets.add(new DriftingMine(this, SpriteBuilder.mine(5, scale), SpriteBuilder.mineExplosion(scale)));
+        }
+
+        @Override
+        List<InvaderBullet> getMines() {
+            return bullets;
         }
     }
 

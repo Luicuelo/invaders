@@ -232,7 +232,7 @@ build/                     compiled classes and resources (generated, not versio
   it does on each tick goes in its `step()`. `onCollision(entities, action)` makes
   it look, at the end of every step, whether it touches any entity of a list, and do
   something with it: rectangles first, then cell by cell. `onNear(entities, distance, action)` does
-  the same with those that are close. `setSolid()` leaves a
+  the same with those that are close, and `Entity.onCollision(ones, others, action)` sets one rule for a whole list. `setSolid()` leaves a
   piece out, such as a flame. The animations start with the
   state: one that lasts as long as its frames, like an explosion, shows them once. `Entity.paint()` stamps
   every shown piece in the bitmap of its direction, its relative position

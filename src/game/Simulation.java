@@ -9,7 +9,6 @@ import game.Entities.GameOver;
 import game.Entities.Invader;
 import game.Entities.InvaderBullet;
 import game.Entities.LevelSign;
-import game.Entities.Mine;
 import game.Entities.Shield;
 import game.Entities.Ship;
 import game.Entities.ShipShield;
@@ -63,67 +62,65 @@ final class Simulation {
         background = new Background(cells, ship);
         fuelTanks = entities.fuelTanks();
         invaders = entities.invaders(ship);
+        List<InvaderBullet> mines = new ArrayList<>();
+        List<Shield> shields = new ArrayList<>();
         for (Invader invader : invaders) {
             invaderBullets.addAll(invader.bullets);
+            mines.addAll(invader.getMines());
+            shields.add(invader.shield);
         }
         gameOver = entities.gameOver();
         // The ship touches a fuel tank: it takes all the fuel, unless it needs none, and is shielded.
-        ship.onCollision(fuelTanks, hit -> {
+        ship.onCollision(fuelTanks, tank -> {
             if (!ship.hasFullTank()) {
                 ship.refuel();
                 ship.shield.setState(ShipShield.State.UP);
-                ((FuelTank) hit).setState(FuelTank.State.EMPTY);
+                tank.setState(FuelTank.State.EMPTY);
             }
         });
         // The ship runs into an invader: both explode, and it costs a life.
-        ship.onCollision(invaders, hit -> {
+        ship.onCollision(invaders, invader -> {
             if (!ship.canBeHit()) {
                 return;    // shielded, or it touched two at once: only one life
             }
             lives--;
             ship.setState(Ship.State.EXPLODING);
-            ((Invader) hit).setState(Invader.State.EXPLODING);
+            invader.setState(Invader.State.EXPLODING);
         });
         // The bullet of an invader reaches the ship: the ship explodes, and it costs a life.
-        ship.onCollision(invaderBullets, hit -> {
+        ship.onCollision(invaderBullets, bullet -> {
             if (!ship.canBeHit()) {
                 return;    // shielded, or something else hit it at once: only one life
             }
             lives--;
             ship.setState(Ship.State.EXPLODING);
-            ((InvaderBullet) hit).burst();
+            bullet.burst();
         });
         // The bullet of an invader reaches the shield of the ship: the shield stops it.
-        ship.shield.onCollision(invaderBullets, hit -> ((InvaderBullet) hit).burst());
+        ship.shield.onCollision(invaderBullets, bullet -> bullet.burst());
         // A bullet of the ship reaches a mine: the mine explodes. The other bullets cannot be shot.
-        for (InvaderBullet bullet : invaderBullets) {
-            if (bullet instanceof Mine mine) {
-                mine.onCollision(ship.bullets, hit -> {
-                    ((Bullet) hit).setState(Bullet.State.RELOADING);
-                    mine.burst();
-                });
+        Entity.onCollision(mines, ship.bullets, (mine, bullet) -> {
+            bullet.setState(Bullet.State.RELOADING);
+            mine.burst();
+        });
+        // A bullet comes near a shield: its invader raises it, if it can.
+        for (Invader invader : invaders) {
+            invader.shield.onNear(ship.bullets, invader.spacing(), bullet -> invader.raiseShield(ship));
+        }
+        // A bullet reaches a shield: the shield stops it.
+        Entity.onCollision(shields, ship.bullets, (shield, bullet) -> {
+            if (!shield.isUp()) {
+                return;    // it has already stopped one, and is only seen
             }
-        }
-        // A bullet comes near a shield: its invader raises it, if it can. If it reaches it, the shield stops it.
-        for (Invader invader : invaders) {
-            Shield shield = invader.shield;
-            shield.onNear(ship.bullets, invader.spacing(), near -> invader.raiseShield(ship));
-            shield.onCollision(ship.bullets, hit -> {
-                if (!shield.isUp()) {
-                    return;    // it has already stopped one, and is only seen
-                }
-                ((Bullet) hit).setState(Bullet.State.RELOADING);
-                shield.setState(Shield.State.HIT);
-            });
-        }
+            bullet.setState(Bullet.State.RELOADING);
+            shield.setState(Shield.State.HIT);
+        });
         // A bullet reaches an invader: both disappear, and the score goes up.
-        for (Invader invader : invaders) {
-            invader.onCollision(ship.bullets, hit -> {
-                addScore(invader.score);
-                ((Bullet) hit).setState(Bullet.State.RELOADING);
-                invader.setState(Invader.State.EXPLODING);
-            });
-        }
+        Entity.onCollision(invaders, ship.bullets, (invader, bullet) -> {
+            addScore(invader.score);
+            bullet.setState(Bullet.State.RELOADING);
+            invader.setState(Invader.State.EXPLODING);
+        });
         startNextLevel();
     }
 
@@ -148,17 +145,12 @@ final class Simulation {
             return;
         }
         steer(iterations);
-        // Each one moves after those it looks for: the invaders look for bullets, and the ship for
-        // the invaders and their bullets. So it finds them where they are going to be painted.
         for (FuelTank tank : fuelTanks) {
             tank.step(iterations);
         }
-        for (Bullet bullet : ship.bullets) {
-            bullet.step(iterations);
-        }
-        for (InvaderBullet bullet : invaderBullets) {
-            bullet.step(iterations);
-        }
+        // The ship goes before the invaders: they look for its bullets where they are going to be painted.
+        ship.step(iterations);
+        background.step();
         setInvadersSpeed();
         for (Invader invader : invaders) {
             invader.turnAtEdge();
@@ -170,8 +162,6 @@ final class Simulation {
         if (marched) {
             Invader.MARCH.playNext(sound);    // they move together, so the march sounds once
         }
-        ship.step(iterations);
-        background.step();
         fire(iterations);
         if (invadersLeft() == 0 && lives > 0) {
             startNextLevel();
@@ -193,11 +183,7 @@ final class Simulation {
         return lives == 0 && ship.state() != Ship.State.EXPLODING;
     }
 
-    /**
-     * What the player does becomes what the ship and the bullets want; they get there at their own
-     * pace. All of them follow the mouse, but the bullets turn so little that they nearly always
-     * leave the world before they can turn back.
-     */
+    /** What the player does becomes what the ship and its bullets want; they get there at their own pace. */
     private void steer(long iterations) {
         ship.thrust(thrusting());
         if (keyboardMode) {
@@ -205,10 +191,7 @@ final class Simulation {
             putMouseAhead();
         }
         if (mouseKnown) {
-            ship.pilot.aimAt(mouseColumn, mouseRow);
-            for (Bullet bullet : ship.bullets) {
-                bullet.pilot.aimAt(mouseColumn, mouseRow);
-            }
+            ship.aimAt(mouseColumn, mouseRow);
         }
     }
 
@@ -293,11 +276,8 @@ final class Simulation {
         for (Invader invader : invaders) {
             invader.paint();
         }
-        for (Bullet bullet : ship.bullets) {
-            bullet.paint();
-        }
         for (InvaderBullet bullet : invaderBullets) {
-            bullet.paint();
+            bullet.paint();    // here, and not in each invader, to be over all of them
         }
         if (!isOver()) {
             ship.paint();
