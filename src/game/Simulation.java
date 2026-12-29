@@ -312,4 +312,8 @@ final class Simulation {
         levelSign.paint();
         gameOver.paint();
     }
+
+    /** The place to stamp images, over the picture already painted. This game has none. */
+    void paintImages() {
+    }
 }

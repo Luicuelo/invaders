@@ -226,6 +226,7 @@ final class WorldRenderer {
         // The models stamp their pieces into the grid's layers; painting the grid mixes them.
         simulation.paint();
         cells.paint();
+        simulation.paintImages();    // straight over the picture: they have colours of their own
         pixelWriter.setPixels(0, 0, width, height, PixelFormat.getByteBgraInstance(), cells.frameBuffer(), 0,
                 width * CellGrid.BYTES_PER_PIXEL);
         present();

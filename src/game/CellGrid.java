@@ -2,8 +2,6 @@ package game;
 
 import java.util.Arrays;
 
-import game.Images.CellImage;
-
 /**
  * The picture of the world: a framebuffer of BGRA pixels, one block of {@code cellSize} by
  * {@code cellSize} pixels per cell, over layers of palette indices, one entry per cell: the
@@ -118,8 +116,7 @@ final class CellGrid {
      * the cells its square covers. The part of a bitmap that falls past the right edge is stamped
      * on the left one, and the other way round; the part past the top or the bottom is not
      * stamped. Where a cell already holds a stronger point, it keeps its colour and takes the
-     * intensity of the new one; a point as strong as the one there or stronger paints its colour
-     * too.
+     * intensity halfway between both; a point as strong as the one there or stronger replaces it.
      *
      * @param sprite picture to stamp
      * @param bitmap bitmap of the sprite to paint; its frame gives the colour
@@ -138,31 +135,22 @@ final class CellGrid {
                 int intensity = sprite.getIntensity(bitmap, column, row) * fade / MAX_INTENSITY;
                 if (intensity > 0) {
                     int cellX = wrapColumn(left + column);
-                    if (intensity >= (intensities[cellY][cellX] & 0xFF)) {
+                    int current = intensities[cellY][cellX] & 0xFF;
+                    if (intensity >= current) {
                         cells[cellY][cellX] = (byte) color.getIndex();
+                        intensities[cellY][cellX] = (byte) intensity;
+                    } else {
+                        intensities[cellY][cellX] = (byte) ((current + intensity) / 2);
                     }
-                    intensities[cellY][cellX] = (byte) intensity;
                 }
             }
         }
     }
 
     /**
-     * Writes an image over the cells its pixels cover, one pixel per cell, with the same edges
-     * as {@link #stamp}.
-     *
-     * @param image picture to stamp, read pixel by pixel
-     * @param left  column of the grid where the first column of the image falls
-     * @param top   row of the grid where the first row of the image falls
-     */
-    void stampImage(CellImage image, int left, int top) {
-        image.stamp(this, left, top);
-    }
-
-    /**
-     * Paints one colour over one cell, mixed by the intensity: 0 leaves the cell alone and
-     * {@link #MAX_INTENSITY} covers it. Past the right edge comes the left one, and past the top
-     * or the bottom, nothing.
+     * Paints one colour over one cell of the picture, mixed by the intensity: 0 leaves the cell alone
+     * and {@link #MAX_INTENSITY} covers it. It goes after {@link #paint}, which would erase it.
+     * Past the right edge comes the left one, and past the top or the bottom, nothing.
      */
     void stampPixel(int cellX, int cellY, byte[] color, int intensity) {
         if (!hasRow(cellY)) {

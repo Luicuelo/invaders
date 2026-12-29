@@ -11,6 +11,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyCombination;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.stage.Stage;
@@ -21,6 +22,7 @@ public class Game extends Application {
     private static final int DEFAULT_HEIGHT = 600;
 
     private final FrameTimer frameTimer = new FrameTimer();
+    private Stage stage;
     private WorldRenderer renderer;
     private Sound sound;
     private Keyboard keyboard;
@@ -39,6 +41,7 @@ public class Game extends Application {
 
     @Override
     public void start(Stage stage) {
+        this.stage = stage;
         Map<String, String> parameters = getParameters().getNamed();
         int width = positiveParameter(parameters, "width", DEFAULT_WIDTH);
         int height = positiveParameter(parameters, "height", DEFAULT_HEIGHT);
@@ -140,6 +143,9 @@ public class Game extends Application {
         });
         stage.setScene(scene);
         stage.setResizable(false);
+        // ESC is Reset: only Pause leaves the full screen.
+        stage.setFullScreenExitKeyCombination(KeyCombination.NO_MATCH);
+        stage.setFullScreenExitHint("");
         stage.show();
     }
 
@@ -188,6 +194,7 @@ public class Game extends Application {
         frameTimer.reset();
         running = true;
         updateControls();
+        stage.setFullScreen(true);
         animationTimer.start();
     }
 
@@ -196,6 +203,7 @@ public class Game extends Application {
         sound.stopAll();      // the held notes belong to the running loop
         running = false;
         updateControls();
+        stage.setFullScreen(false);
     }
 
     /** One simulation tick, and its count. */

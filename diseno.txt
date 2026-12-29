@@ -352,6 +352,9 @@ en step(). Así el juego va igual aunque la pantalla pinte más o menos veces.
        intensidad 255    pone el color entero
        intermedia        mezcla el color con el fondo
 
+     Si en la celda ya había un punto más fuerte, se queda su color y la intensidad
+     pasa a ser la media de las dos.
+
   Después paint une las tres capas, background, cells e intensities, en el
   framebuffer, celda a celda, y vacía intensities para el cuadro siguiente.
 

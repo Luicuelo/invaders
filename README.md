@@ -6,7 +6,7 @@ from audio files or synthesized on the fly.
 
 Out of the box it shows a small ship that hunts rows of invaders, six of each of
 six classes, one class to a row, with `Start` / `Pause` / `Iteration` / `Reset`
-controls; `Enter` presses `Start` and `Esc` presses `Reset`. With the `Keyboard` switch on, `A` and `D`, or the left and right arrows, turn the ship instead of the mouse, and
+controls (`Start` goes full screen and `Pause` leaves it); `Enter` presses `Start` and `Esc` presses `Reset`. With the `Keyboard` switch on, `A` and `D`, or the left and right arrows, turn the ship instead of the mouse, and
 the bullets go where it looks. The ship follows the mouse, `W` or the up arrow thrusts while there is fuel, and a mouse
 button or the space bar fires a bullet that follows the mouse too, but turns so
 little that it soon leaves the world. There are five bullets, and each comes back a second after
@@ -44,7 +44,7 @@ All painting happens inside `CellGrid`; nothing is drawn on the canvas directly.
 2. Each picture is built in layers: `Simulation.paint()` paints its models and
    each `Model.paint()` stamps its sprites (`stamp`) into the grid's stamped
    layer; `CellGrid.paint()` then mixes that layer over the background into the
-   framebuffer, and images (`stampImage`) are stamped over it by alpha.
+   framebuffer, and `Simulation.paintImages()` stamps the images over it by alpha.
 3. `WorldRenderer` uploads the framebuffer to a `WritableImage` with a single
    `setPixels` call and draws it on the `Canvas`. It also offers drawing
    helpers (`drawPoint`, `drawLine`, `drawRect`, `fillRect`, `drawCircle`,
@@ -235,7 +235,7 @@ build/                     compiled classes and resources (generated, not versio
   every shown piece in the bitmap of its direction, its relative position
   turned with the model.
 - Load PNGs with `Images.load`, wrap them in `Images.CellImage` and stamp them with
-  `CellGrid.stampImage`; derive variants with its other methods (mirrors, rotations, region copies).
+  its `stamp`, inside `Simulation.paintImages()`; derive variants with its other methods (mirrors, rotations, region copies).
 - Play sounds from the rules through the `Sound` field: `play("file.wav")` for an
   audio file, `play(instrument, hz, ms)` for a note, with `Note` to name it,
   `slide(instrument, fromHz, toHz, ms)` for one that changes pitch, and `start(instrument, hz)`
