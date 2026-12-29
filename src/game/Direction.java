@@ -1,30 +1,24 @@
 package game;
 
-/** The eight directions of the grid, clockwise from north. */
+/**
+ * The sixteen directions, clockwise from north: the four of the compass, the four diagonals, and the
+ * eight in between. One in two is one of the eight main ones.
+ */
 enum Direction {
-    N(0, -1), NE(1, -1), E(1, 0), SE(1, 1), S(0, 1), SW(-1, 1), W(-1, 0), NW(-1, -1);
+    N, NNE, NE, ENE, E, ESE, SE, SSE, S, SSW, SW, WSW, W, WNW, NW, NNW;
 
-    /** The eight directions once, so that a turn never copies the array. */
+    /** All of them once, so that a turn never copies the array. */
     private static final Direction[] ALL = values();
 
-    /** Degrees from one direction to the next: 45. */
+    /** Degrees from one direction to the next: 22.5. */
     static final double DEGREES_APART = 360.0 / ALL.length;
-
-    /** Cells one step along this direction moves, the horizontal one first. */
-    private final int dx;
-    private final int dy;
-
-    Direction(int dx, int dy) {
-        this.dx = dx;
-        this.dy = dy;
-    }
 
     /** Its angle, clockwise from north. */
     double degrees() {
         return ordinal() * DEGREES_APART;
     }
 
-    /** Of the eight directions, the closest to an angle, in degrees clockwise from north. */
+    /** Of the sixteen directions, the closest to an angle, in degrees clockwise from north. */
     static Direction closestTo(double degrees) {
         return ALL[Math.floorMod((int) Math.round(degrees / DEGREES_APART), ALL.length)];
     }
@@ -44,13 +38,13 @@ enum Direction {
         return ALL[(ordinal() + ALL.length - 1) % ALL.length];
     }
 
-    /** Cells one step along this direction moves, the horizontal one. */
-    int dx() {
-        return dx;
+    /** What it advances to the right for each cell of distance: 1 to the east, 0 to the north. */
+    double dx() {
+        return Math.sin(Math.toRadians(degrees()));
     }
 
-    /** Cells one step along this direction moves, the vertical one. */
-    int dy() {
-        return dy;
+    /** What it advances down for each cell of distance: 1 to the south, 0 to the east. */
+    double dy() {
+        return -Math.cos(Math.toRadians(degrees()));
     }
 }

@@ -168,6 +168,11 @@ final class CellGrid {
         }
     }
 
+    /** Whether a cell is in the world, without going round it. */
+    boolean hasCell(int column, int row) {
+        return column >= 0 && column < columns() && hasRow(row);
+    }
+
     /** Whether a row is in the world. */
     private boolean hasRow(int row) {
         return row >= 0 && row < rows();

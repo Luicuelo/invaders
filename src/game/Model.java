@@ -38,7 +38,7 @@ class Model {
     private boolean crossedEdge;
     /**
      * Where the model goes, in degrees clockwise from north. It is painted facing the closest of
-     * the eight directions; see {@link #direction}.
+     * the sixteen directions; see {@link #direction}.
      */
     double heading;
     /** Ticks between one move and the next at the normal speed, the slowest one. */
@@ -76,7 +76,7 @@ class Model {
         pilot = new ModelPilot(this, ticksPerTurn, degreesPerTurn);
     }
 
-    /** A model that turns from one of the eight directions to the next. */
+    /** A model that turns from one of the sixteen directions to the next. */
     Model(CellGrid cells, int ticksPerMove, int cellsPerMove, int ticksPerTurn) {
         this(cells, ticksPerMove, cellsPerMove, ticksPerTurn, Direction.DEGREES_APART);
     }
@@ -212,7 +212,7 @@ class Model {
         crossedEdge = column != nextColumn || row != nextRow;
     }
 
-    /** Rounds to thousandths, so that the eight directions advance whole cells. */
+    /** Rounds to thousandths, so that straight and on a diagonal it advances whole cells. */
     private static double thousandths(double value) {
         return Math.round(value * 1000) / 1000.0;
     }
@@ -239,7 +239,7 @@ class Model {
         pilot.keepHeading();
     }
 
-    /** The one of the eight directions closest to the heading: the one its pictures face. */
+    /** The one of the sixteen directions closest to the heading: the one its pictures face. */
     Direction direction() {
         return Direction.closestTo(heading);
     }
@@ -293,13 +293,13 @@ class Model {
     }
 
     /**
-     * The part of a distance that goes along one axis: all of it when facing straight, and the
-     * distance by the cosine of 45 degrees on a diagonal, where both axes share it.
+     * The part of a distance that goes along one axis: all of it when facing straight, and less the
+     * more the direction leans to the other axis.
      *
-     * @param axis how much the direction moves along the axis: -1, 0 or 1
+     * @param axis how much the direction advances along the axis, from -1 to 1
      */
-    private int along(int axis, int distance) {
-        return (int) Math.round(axis * distance / Math.hypot(direction().dx(), direction().dy()));
+    private int along(double axis, int distance) {
+        return (int) Math.round(axis * distance);
     }
 
     /** Paints every piece that is shown. Painting changes nothing in the model. */
@@ -371,7 +371,7 @@ class Model {
         private final Enum<?> name;
         private final Sprite sprite;
         /**
-         * Position relative to the anchor in each of the eight directions, north first:
+         * Position relative to the anchor in each of the sixteen directions, north first:
          * [direction]{x, y}. They are worked out once, so painting never repeats the trigonometry.
          */
         private final int[][] positions = new int[Direction.values().length][2];

@@ -6,7 +6,8 @@ from audio files or synthesized on the fly.
 
 Out of the box it shows a small ship that hunts rows of invaders, six of each of
 six classes, one class to a row, with `Start` / `Pause` / `Iteration` / `Reset`
-controls. The ship follows the mouse, `W` or the up arrow thrusts while there is fuel, and a mouse
+controls; `Enter` presses `Start` and `Esc` presses `Reset`. With the `Keyboard` switch on, `A` and `D`, or the left and right arrows, turn the ship instead of the mouse, and
+the bullets go where it looks. The ship follows the mouse, `W` or the up arrow thrusts while there is fuel, and a mouse
 button or the space bar fires a bullet that follows the mouse too, but turns so
 little that it soon leaves the world. There are five bullets, and each comes back a second after
 it hits an invader or leaves the world. The
@@ -23,8 +24,10 @@ barrier; and slow mines in any direction. The mines explode when shot.
 The thruster burns its fuel in three seconds and recovers it in six; touching one of the tanks in
 the corners fills it up at once and shields the ship for a second, and the tank is then empty for six seconds.
 When a bullet comes near, an invader is covered by a shield that the invader above gives
-it with a ray, or the one below if the ship is higher: each one has five, which reload, so it pays
-to shoot first the row farthest from the ship. Everything else — the
+it with a ray, or the one below if the ship is higher: each one has a few, which reload, so it pays
+to shoot first the row farthest from the ship. When none is left a new level begins, with one more
+shield for each invader: from two in the first one up to five. Every 500 points give one
+more life. With the last one comes the GAME OVER. Everything else — the
 simulation, the sprites, the sounds — is meant to be replaced when you build your
 own game.
 
@@ -61,16 +64,18 @@ All painting happens inside `CellGrid`; nothing is drawn on the canvas directly.
 | `Scoreboard` | Score, lives, fuel and bullets left, stamped over the world with sprites |
 | `Model` | A model of the world: an anchor, a direction, a speed and some pieces, each one a sprite with its relative position, the ticks of each frame and whether it is seen; a state machine of its own (`setState()` changes the state, and `enter()` and `exit()` say what happens on entering it and on leaving it); `step()` moves it when it is its turn, `paint()` paints it and `onCollision()` tells it what to do when it touches others |
 | `ModelPilot` | Takes a model to what it wants: it keeps the heading and the speed to reach, and brings the real ones closer, the heading at each turn and the speed at each move. It moves the model only in the eight directions, or at any angle |
-| `Models` | The factory of the models of this game: `ship()` makes the ship with its bullets and `invaders()` all the invaders, already in their rows, each one at the scale `SCALE` |
+| `Models` | The factory of the models of this game: `ship()` makes the ship with its bullets and `addInvaders()` all the invaders, already in their rows, each one at the scale `SCALE` |
 | `Models.Ship`, `Models.Invader1`…`Models.Invader6`, `Models.Bullet`, `Models.AimedBullet`, `Models.BarrierBullet`, `Models.RandomBullet`, `Models.DriftingMine`, `Models.VerticalMine` | The models of this game: each one extends `Model` with its pieces, named in an enum, its states, and what only it can do: thrust, fire... Each invader class extends `Models.Invader`, which marches in the direction all of them share and turns them all around at the edge, with its own sprite and colour. Each type of invader bullet extends `Models.InvaderBullet`, with its own odds of being fired, its own way of aiming and, if it is not the normal one, its own speed; the mines share `Models.Mine` |
 | `Models.FuelTank` | A tank in a corner that fills up the ship when touched, and then is empty for a while |
+| `Models.LevelSign` | The sign with the number of the level that begins |
+| `Models.GameOver` | The words of the end, which grow while a sad scale goes down |
 | `Models.ShipShield` | The shield that covers the ship for a second when it appears and when it refuels |
 | `Models.Shield` | A shield of an invader, given by the one above or below, the one away from the ship: it rises when a bullet of the ship is near, stops it and reloads |
 | `Sprite` | A picture of one or more frames (stills of its animation), stored as bitmaps: one per frame and direction, and a colour per frame. It never changes, so several models can share it |
 | `Drawings` | The game's pictures as text: `#` is the contour and the other marks are fills with their intensity (`*` 75%, `X` 50%, `x` 25%, `.` 15%) |
 | `SpriteBuilder` | Turns the drawings into sprites; see [How a sprite is turned](#how-a-sprite-is-turned) |
 | `Palette` | Named colours as packed RGB, shared by model and picture, no JavaFX dependency |
-| `Direction` | The eight grid directions, with turns and opposites |
+| `Direction` | The sixteen directions, with turns and opposites |
 | `Images` | Loads images from the classpath; a missing file answers `null`, never throws. Also mirrors, quarter-turn rotations and region copies, as plain pixel loops |
 | `Sound` | The audio contract the rules see: clips, notes, `SILENT` |
 | `Sound.Instrument` | How a sound is: one of the four waves of the SID and its envelope (attack, decay, sustain, release) |
@@ -182,7 +187,7 @@ src/
         Drawings.java      the game's pictures, drawn as text
         SpriteBuilder.java turns the drawings into sprites
         Palette.java       named colours, no JavaFX dependency
-        Direction.java     the eight grid directions
+        Direction.java     the sixteen directions
         Images.java        image loading, mirrors, rotations, region copies
         Sound.java         the audio contract, with its instruments, notes and tunes
         Synthesizer.java   plays the instruments on the SID
@@ -210,7 +215,7 @@ build/                     compiled classes and resources (generated, not versio
   is seen, and the name, a value of an
   enum of its own, is how the other methods call that piece. The rules say
   what the model wants to its `pilot`: `aimAt()` to go to a cell and `setTargetTicksPerMove()`
-  for its speed. A model moves only in the eight directions unless its pilot is told
+  for its speed. A model moves only in the eight main directions unless its pilot is told
   `allowAnyAngle()`. Call `step()` on every tick: the model turns, moves
   and changes speed when it is time for it, and answers whether it moved.
   The faster it goes, the further ahead of its anchor it is painted. `place()` sets

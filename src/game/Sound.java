@@ -118,6 +118,8 @@ interface Sound {
         static final Instrument CLONK = new Instrument(Wave.PULSE, 0, 5, 0, 5);
         /** Little bell: it starts at once and rings while it dies away. */
         static final Instrument BELL = new Instrument(Wave.TRIANGLE, 0, 8, 0, 8);
+        /** Trombone: it swells a little and mourns, for the sad moments. */
+        static final Instrument TROMBONE = new Instrument(Wave.SAWTOOTH, 5, 0, 10, 7);
         /** Beep: a clean note, for scores and menus. */
         static final Instrument BEEP = new Instrument(Wave.TRIANGLE, 0, 0, 15, 3);
 

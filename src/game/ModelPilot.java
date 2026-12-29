@@ -6,10 +6,10 @@ package game;
  *
  * <p>There are two ways of going to a cell:
  * <ul>
- * <li>Only in the eight directions, as the ship does: of the eight, it takes the closest to the
+ * <li>Only in some directions, as the ship does in the sixteen: of them, it takes the closest to the
  * angle of the cell, and the model moves along it.
  * <li>At any angle, as the bullets do: the model moves along the very angle of the cell. Only its
- * picture faces the closest of the eight directions.
+ * picture faces the closest of the sixteen directions.
  * </ul>
  */
 final class ModelPilot {
@@ -18,8 +18,8 @@ final class ModelPilot {
     private final int ticksPerTurn;
     /** Degrees it turns at most in one turn. */
     private final double degreesPerTurn;
-    /** Whether the model only moves in the eight directions, or else at any angle. */
-    private boolean onlyEightDirections = true;
+    /** Degrees between the directions it can take: 45, the eight main ones, unless told otherwise. */
+    private double degreesApart = 45;
 
     /** The heading the model wants to have. */
     private double targetHeading;
@@ -35,9 +35,14 @@ final class ModelPilot {
         targetTicksPerMove = model.ticksPerMove;
     }
 
-    /** Lets the model move at any angle, not only in the eight directions. */
+    /** Lets the model take the sixteen directions, not only the eight main ones. */
+    void allowSixteenDirections() {
+        degreesApart = Direction.DEGREES_APART;
+    }
+
+    /** Lets the model move at any angle. */
     void allowAnyAngle() {
-        onlyEightDirections = false;
+        degreesApart = 0;
     }
 
     /** The speed to reach: the fewer ticks between moves, the faster. */
@@ -53,7 +58,7 @@ final class ModelPilot {
     /** Go towards a cell. */
     void aimAt(int x, int y) {
         double degrees = degreesTowards(x, y);
-        targetHeading = onlyEightDirections ? Direction.closestTo(degrees).degrees() : degrees;
+        targetHeading = degreesApart == 0 ? degrees : Math.round(degrees / degreesApart) * degreesApart;
     }
 
     /** Gives the model at once the heading it wants, without waiting for its turns. */

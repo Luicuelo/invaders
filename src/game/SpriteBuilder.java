@@ -32,7 +32,7 @@ final class SpriteBuilder {
         return spriteOf(
                 new int[][][] {cellsOf(Drawings.HULL)},
                 new Palette[] {Palette.WHITE},
-                8,
+                16,
                 scale);
     }
 
@@ -46,7 +46,7 @@ final class SpriteBuilder {
         return spriteOf(
                 new int[][][] {cellsOf(Drawings.FLAME), cellsOf(Drawings.FLAME_CORE)},
                 new Palette[] {Palette.RED, Palette.YELLOW},
-                8,
+                16,
                 scale);
     }
 
@@ -142,7 +142,7 @@ final class SpriteBuilder {
         return spriteOf(
                 new int[][][] {cellsOf(Drawings.BULLET)},
                 new Palette[] {Palette.WHITE},
-                8,
+                16,
                 scale);
     }
 
@@ -236,6 +236,38 @@ final class SpriteBuilder {
                 scale);
     }
 
+    /** The words of the end, in red; see {@link #growing}. */
+    static Sprite gameOver(int... sizes) {
+        return growing(Drawings.GAME_OVER, Palette.RED, sizes);
+    }
+
+    /** The word LEVEL and its number, in white; see {@link #growing}. */
+    static Sprite level(int number, int... sizes) {
+        String[] words = Drawings.LEVEL.clone();
+        for (int row = 0; row < words.length; row++) {
+            words[row] += "   ";
+            for (char digit : String.valueOf(number).toCharArray()) {
+                words[row] += " " + Drawings.DIGITS[digit - '0'][row];
+            }
+        }
+        return growing(words, Palette.WHITE, sizes);
+    }
+
+    /**
+     * Words with one frame for each size, so that they can grow.
+     *
+     * @param sizes cells of the bitmap per cell of the drawing, in each frame
+     */
+    private static Sprite growing(String[] words, Palette color, int... sizes) {
+        int[][][] frames = new int[sizes.length][][];
+        Palette[] colors = new Palette[sizes.length];
+        for (int i = 0; i < sizes.length; i++) {
+            frames[i] = magnify(cellsOf(words), sizes[i]);
+            colors[i] = color;
+        }
+        return spriteOf(frames, colors, 1, 1);
+    }
+
     /**
      * The ten digits, in white. Here the frames are not an animation: the frame is the digit.
      *
@@ -254,17 +286,17 @@ final class SpriteBuilder {
     /**
      * A sprite with every frame of its animation turned to a number of directions. The bitmaps
      * of a direction are stored together, one per frame and in order. A direction without
-     * bitmaps of its own takes those of the previous one clockwise: with four, NE looks like N;
+     * bitmaps of its own takes those of the previous one clockwise: with eight, NNE looks like N;
      * with one, the sprite looks the same whichever way it faces.
      *
      * @param frames         cells of each frame of the animation, drawn pointing north
      * @param colors         colour of each frame
-     * @param directionCount directions with bitmaps of their own: 8, 4 (N, E, S, W) or 1 (none)
+     * @param directionCount directions with bitmaps of their own: 16, 8, 4 (N, E, S, W) or 1 (none)
      * @param scale          cells of a bitmap per cell of the drawing
      */
     private static Sprite spriteOf(int[][][] frames, Palette[] colors, int directionCount, int scale) {
-        if (directionCount != 8 && directionCount != 4 && directionCount != 1) {
-            throw new IllegalArgumentException("A sprite has 8, 4 or 1 directions, not " + directionCount);
+        if (directionCount != 16 && directionCount != 8 && directionCount != 4 && directionCount != 1) {
+            throw new IllegalArgumentException("A sprite has 16, 8, 4 or 1 directions, not " + directionCount);
         }
         int[][][] bitmaps = new int[directionCount * frames.length][][];
         // The frames go together, in order, and the whole group is repeated for each direction.
@@ -273,7 +305,7 @@ final class SpriteBuilder {
         //   frame      A    B    A    B    A    B   ...
         //   direction  N    N    NE   NE   E    E   ...
         for (int d = 0; d < directionCount; d++) {
-            int degrees = d * 360 / directionCount;
+            double degrees = d * 360.0 / directionCount;
             for (int f = 0; f < frames.length; f++) {
                 bitmaps[d * frames.length + f] = turn(frames[f], degrees, scale);
             }
@@ -335,7 +367,7 @@ final class SpriteBuilder {
      * @param degrees turn in degrees, clockwise on screen
      * @param scale   times each cell is repeated across and down in the final bitmap
      */
-    private static int[][] turn(int[][] drawing, int degrees, int scale) {
+    private static int[][] turn(int[][] drawing, double degrees, int scale) {
         if (scale <= 0) {
             throw new IllegalArgumentException("The scale of a bitmap must be positive");
         }
@@ -348,7 +380,7 @@ final class SpriteBuilder {
      * room, up to 1.41 times its side at 45 degrees. It is always odd, so that there is a cell
      * right in the centre to turn about.
      */
-    private static int sideOfTurned(int side, int degrees) {
+    private static int sideOfTurned(int side, double degrees) {
         double radians = Math.toRadians(degrees);
         double span = side * (Math.abs(Math.cos(radians)) + Math.abs(Math.sin(radians)));
         int cells = (int) Math.ceil(span - 1e-9);    // forgives the rounding error of the sines
@@ -364,7 +396,7 @@ final class SpriteBuilder {
      *
      * @param cells side of the canvas, in cells
      */
-    private static int[][] rotate(int[][] drawing, int cells, int degrees) {
+    private static int[][] rotate(int[][] drawing, int cells, double degrees) {
         int side = cells * SAMPLES;
         int[][] canvas = new int[side][side];
         double cos = Math.cos(Math.toRadians(degrees));

@@ -8,6 +8,7 @@ import javafx.application.Application;
 import javafx.scene.Scene;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
@@ -25,6 +26,7 @@ public class Game extends Application {
     private Button startButton;
     private Button pauseButton;
     private Button iterationButton;
+    private CheckBox keyboardSwitch;
     private Label iterationLabel;
     private long iterations;
     private boolean running;
@@ -58,18 +60,22 @@ public class Game extends Application {
         pauseButton = new Button("Pause");
         iterationButton = new Button("Iteration");
         Button resetButton = new Button("Reset");
+        keyboardSwitch = new CheckBox("Keyboard");    // game.css makes it look like a sliding switch
         iterationLabel = new Label();
         startButton.setOnAction(event -> startAnimation());
         pauseButton.setOnAction(event -> pauseAnimation());
         iterationButton.setOnAction(event -> advance());
         resetButton.setOnAction(event -> resetWorld());
+        keyboardSwitch.setOnAction(event -> renderer.setKeyboardMode(keyboardSwitch.isSelected()));
         // Arrow keys are game keys: a focused button would swallow UP for focus
         // traversal before the scene handler ever sees it.
         for (Button button : new Button[] {startButton, pauseButton, iterationButton, resetButton}) {
             button.setFocusTraversable(false);
         }
+        keyboardSwitch.setFocusTraversable(false);    // nor SPACE, which would flip the switch
 
-        HBox toolbar = new HBox(startButton, pauseButton, iterationButton, resetButton, iterationLabel);
+        HBox toolbar = new HBox(startButton, pauseButton, iterationButton, resetButton,
+                keyboardSwitch, iterationLabel);
         toolbar.getStyleClass().add("toolbar");
         BorderPane root = new BorderPane();
         root.setCenter(canvas);
@@ -101,8 +107,14 @@ public class Game extends Application {
         stage.setTitle("Game");
         Scene scene = new Scene(root);
         applyStyle(scene);
-        // The shell only forwards the events; which key means what is the model's business.
-        scene.setOnKeyPressed(event -> renderer.keyPressed(event.getCode()));
+        // ENTER and ESC press buttons; what any other key means is the model's business.
+        scene.setOnKeyPressed(event -> {
+            switch (event.getCode()) {
+                case ENTER -> startButton.fire();
+                case ESCAPE -> resetButton.fire();
+                default -> renderer.keyPressed(event.getCode());
+            }
+        });
         scene.setOnKeyReleased(event -> renderer.keyReleased(event.getCode()));
         stage.setScene(scene);
         stage.setResizable(false);
@@ -168,6 +180,7 @@ public class Game extends Application {
     private void resetWorld() {
         iterations = 0;
         renderer.reset();
+        renderer.setKeyboardMode(keyboardSwitch.isSelected());    // the new world does not know it
         iterationLabel.setText("Iteration: " + iterations);
     }
 

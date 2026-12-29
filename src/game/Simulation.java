@@ -9,31 +9,41 @@ import javafx.scene.input.KeyCode;
 
 import game.Models.Bullet;
 import game.Models.FuelTank;
+import game.Models.GameOver;
 import game.Models.Invader;
 import game.Models.InvaderBullet;
+import game.Models.LevelSign;
 import game.Models.Mine;
 import game.Models.Shield;
 import game.Models.Ship;
 import game.Models.ShipShield;
+import game.Sound.Instrument;
+import game.Sound.Note;
 
 /**
  * The rules of the game, to be replaced when building another one: a ship hunts rows of invaders,
  * six of each class, a class to a row, one row below another, and they all march together along
- * their path. What the player does becomes what the ship and its bullets want, and here it is
+ * their path. When none is left, a harder level begins. What the player does becomes what the ship and its bullets want, and here it is
  * decided what happens when things touch, with the score and the lives. How each thing looks,
  * moves and sounds is in its own class: {@link Ship}, {@link Invader} and {@link InvaderBullet} with
- * their classes, and {@link Bullet}. W or UP thrusts, the mouse steers, and its button or SPACE fires.
+ * their classes, and {@link Bullet}. W or UP thrusts, the mouse steers, and its button or SPACE fires. In the
+ * keyboard mode A and D, or LEFT and RIGHT, steer instead of the mouse.
  */
 final class Simulation {
+    private final CellGrid cells;
+    private final Models models;
     private final Ship ship;
     private final List<FuelTank> fuelTanks;
     /** Every invader, row after row, from the top one to the bottom one. */
-    private final List<Invader> invaders;
-    /** How many there were at the start. */
-    private final int invadersAtStart;
+    private final List<Invader> invaders = new ArrayList<>();
+    /** How many there were at the start of the level. */
+    private int invadersAtStart;
     /** The bullets of all the invaders. They are kept here to fly on when their invader is gone. */
     private final List<InvaderBullet> invaderBullets = new ArrayList<>();
     private final Scoreboard scoreboard;
+    private final GameOver gameOver;
+    private int level;
+    private LevelSign levelSign;
     private int score;
     private int lives = 3;
     private final Sound sound;
@@ -43,21 +53,19 @@ final class Simulation {
     private boolean mouseKnown;
     /** Whether a mouse button is held down right now. */
     private boolean mouseDown;
+    /** Whether the keys steer the ship, instead of the mouse. */
+    private boolean keyboardMode;
 
     Simulation(CellGrid cells, Sound sound) {
+        this.cells = cells;
         this.sound = sound;
         cells.fill(Palette.BACKGROUND.getIndex());
         sound.stopAll();
-        Invader.MARCH.rewind();
         scoreboard = new Scoreboard(cells);
-        Models models = new Models(cells, sound);
+        models = new Models(cells, sound);
         ship = models.ship();
         fuelTanks = models.fuelTanks();
-        invaders = models.invaders(ship);
-        invadersAtStart = invaders.size();
-        for (Invader invader : invaders) {
-            invaderBullets.addAll(invader.bullets);
-        }
+        gameOver = models.gameOver();
         // The ship touches a fuel tank: it takes all the fuel, unless it needs none, and is shielded.
         ship.onCollision(fuelTanks, hit -> {
             if (!ship.hasFullTank()) {
@@ -86,6 +94,21 @@ final class Simulation {
         });
         // The bullet of an invader reaches the shield of the ship: the shield stops it.
         ship.shield.onCollision(invaderBullets, hit -> ((InvaderBullet) hit).burst());
+        startNextLevel();
+    }
+
+    /** All the invaders again, each time with one more shield: two in the first level, five at most. */
+    private void startNextLevel() {
+        level++;
+        levelSign = models.levelSign(level);
+        Invader.MARCH.rewind();
+        ship.appear();
+        models.addInvaders(invaders, ship, Math.min(level + 1, 5));
+        invadersAtStart = invaders.size();
+        invaderBullets.clear();
+        for (Invader invader : invaders) {
+            invaderBullets.addAll(invader.bullets);
+        }
         // A bullet of the ship reaches a mine: the mine explodes. The other bullets cannot be shot.
         for (InvaderBullet bullet : invaderBullets) {
             if (bullet instanceof Mine mine) {
@@ -110,7 +133,7 @@ final class Simulation {
         // A bullet reaches an invader: both disappear, and the score goes up.
         for (Invader invader : invaders) {
             invader.onCollision(ship.bullets, hit -> {
-                score += invader.score;
+                addScore(invader.score);
                 ((Bullet) hit).setState(Bullet.State.RELOADING);
                 invader.setState(Invader.State.EXPLODING);
             });
@@ -118,11 +141,14 @@ final class Simulation {
     }
 
     void step(long iterations) {
+        levelSign.step(iterations);
+        gameOver.step(iterations);
         if (isOver()) {
             sound.stopAll();
+            gameOver.show();
             return;
         }
-        steer();
+        steer(iterations);
         // Each one moves after those it looks for: the invaders look for bullets, and the ship for
         // the invaders and their bullets. So it finds them where they are going to be painted.
         for (FuelTank tank : fuelTanks) {
@@ -149,6 +175,19 @@ final class Simulation {
         }
         ship.step(iterations);
         fire(iterations);
+        if (invaders.isEmpty() && lives > 0) {
+            startNextLevel();
+        }
+    }
+
+    /** Every five hundred points there is one more life. */
+    private void addScore(int points) {
+        int livesWon = (score + points) / 500 - score / 500;
+        score += points;
+        if (livesWon > 0) {
+            lives += livesWon;
+            sound.slide(Instrument.BEEP, Note.C.hz(5), Note.C.hz(7), 400);    // a happy whistle
+        }
     }
 
     /** The game ends with the last life, once the explosion of the ship has been seen. */
@@ -161,14 +200,39 @@ final class Simulation {
      * pace. All of them follow the mouse, but the bullets turn so little that they nearly always
      * leave the world before they can turn back.
      */
-    private void steer() {
+    private void steer(long iterations) {
         ship.thrust(thrusting());
+        if (keyboardMode) {
+            turnWithKeys(iterations);
+            putMouseAhead();
+        }
         if (mouseKnown) {
             ship.pilot.aimAt(mouseColumn, mouseRow);
             for (Bullet bullet : ship.bullets) {
                 bullet.pilot.aimAt(mouseColumn, mouseRow);
             }
         }
+    }
+
+    /** D or RIGHT turns the ship to the right, and A or LEFT to the left. */
+    private void turnWithKeys(long iterations) {
+        if (keys.contains(KeyCode.D) || keys.contains(KeyCode.RIGHT)) {
+            ship.turnTo(ship.direction().rotate(), iterations);
+        } else if (keys.contains(KeyCode.A) || keys.contains(KeyCode.LEFT)) {
+            ship.turnTo(ship.direction().antiRotate(), iterations);
+        }
+    }
+
+    /** As if the mouse was where the ship looks, just past the edge of the world. */
+    private void putMouseAhead() {
+        Direction ahead = ship.direction();
+        double column = ship.column();
+        double row = ship.row();
+        while (cells.hasCell((int) Math.round(column), (int) Math.round(row))) {
+            column += ahead.dx();
+            row += ahead.dy();
+        }
+        mouseMoved((int) Math.round(column), (int) Math.round(row));
     }
 
     /** The fewer they are, the faster they go: from ten ticks between moves with all of them to four. */
@@ -199,6 +263,11 @@ final class Simulation {
                 bullet.pilot.turnAtOnce();
             }
         }
+    }
+
+    /** Chooses who steers the ship: the keys or the mouse. */
+    void setKeyboardMode(boolean on) {
+        keyboardMode = on;
     }
 
     /** Keys held down right now; the shell only forwards the events. */
@@ -247,7 +316,11 @@ final class Simulation {
         for (InvaderBullet bullet : invaderBullets) {
             bullet.paint();
         }
-        ship.paint();
+        if (!isOver()) {
+            ship.paint();
+        }
         scoreboard.paint(score, lives, ship.ammo(), ship.fuelLeft());
+        levelSign.paint();
+        gameOver.paint();
     }
 }

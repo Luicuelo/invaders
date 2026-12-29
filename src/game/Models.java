@@ -46,14 +46,25 @@ final class Models {
                 new FuelTank(cells, sound, left, bottom, SCALE), new FuelTank(cells, sound, right, bottom, SCALE));
     }
 
+    /** The sign of a level, under the invaders. */
+    LevelSign levelSign(int level) {
+        return new LevelSign(cells, level);
+    }
+
+    /** The words of the end, in the middle of the screen. */
+    GameOver gameOver() {
+        return new GameOver(cells, sound);
+    }
+
     /**
-     * All the invaders, in their places: a row of each class, one row below another, with half an
+     * Adds all the invaders to a list, in their places: a row of each class, one row below another, with half an
      * invader between them.
      *
-     * @param ship the one their bullets look for
+     * @param invaders where they are added
+     * @param ship     the one their bullets look for
+     * @param shields  how many shields each one has
      */
-    List<Invader> invaders(Ship ship) {
-        List<Invader> invaders = new ArrayList<>();
+    void addInvaders(List<Invader> invaders, Ship ship, int shields) {
         int rows = Drawings.INVADERS.length;
         int left = cells.columns() / (INVADERS_PER_ROW + 1);
         int top = cells.rows() / (rows + 1);
@@ -62,13 +73,12 @@ final class Models {
                 Direction side = i % 2 == 0 ? Direction.W : Direction.E;
                 Invader invader = invader(row, invaders, ship, side);
                 invader.place(left + i * invader.spacing(), top + row * invader.spacing());
-                for (int s = 0; s < 5; s++) {
+                for (int s = 0; s < shields; s++) {
                     invader.shields.add(new Shield(invader, row, SCALE));
                 }
                 invaders.add(invader);
             }
         }
-        return invaders;
     }
 
     /**
@@ -130,7 +140,7 @@ final class Models {
         /** Ticks between one move and the next with the thruster off. */
         private static final int TICKS_PER_MOVE = 5;
         /** Ticks between one turn and the next: with more, the ship feels heavier. */
-        private static final int TICKS_PER_TURN = 6;
+        private static final int TICKS_PER_TURN = 3;
 
         /** Full tank: the thruster burns two units a tick, three seconds, and one comes back, in six. */
         private static final int FULL_TANK = 360;
@@ -143,6 +153,8 @@ final class Models {
         final ShipShield shield;
         /** First tick when it can fire again. */
         private long nextShotTick;
+        /** First tick when the keys can turn it again. */
+        private long nextTurnTick;
         private final Sound sound;
 
         private Ship(CellGrid cells, Sound sound, int scale) {
@@ -156,6 +168,7 @@ final class Models {
                     EXPLOSION_FRAME_TICKS);
             setSolid(Part.FLAME, false);
             setSolid(Part.EXPLOSION, false);
+            pilot.allowSixteenDirections();
             face(Direction.E);
             goHome();
             setState(State.NORMAL);
@@ -169,6 +182,12 @@ final class Models {
         private void goHome() {
             place(40, cells.rows() - 11);    // room for its shield, which is taller than the ship
             refuel();
+        }
+
+        /** It appears at home, shielded for a moment. */
+        void appear() {
+            goHome();
+            shield.setState(ShipShield.State.UP);
         }
 
         /** What the ship shows, how it goes and what it sounds on entering each state. */
@@ -194,14 +213,13 @@ final class Models {
             }
         }
 
-        /** On leaving the thruster its hiss stops; on leaving the explosion the ship goes home, shielded. */
+        /** On leaving the thruster its hiss stops; on leaving the explosion the ship appears again. */
         @Override
         void exit(Model.State left) {
             if (left == State.THRUSTING) {
                 sound.stop(Instrument.ENGINE);
             } else if (left == State.EXPLODING) {
-                goHome();
-                shield.setState(ShipShield.State.UP);
+                appear();
             }
         }
 
@@ -229,6 +247,14 @@ final class Models {
         void paint() {
             shield.paint();
             super.paint();
+        }
+
+        /** The keys turn it to the next direction: at once, and again every five ticks while held. */
+        void turnTo(Direction next, long iterations) {
+            if (iterations >= nextTurnTick) {
+                nextTurnTick = iterations + 5;
+                face(next);
+            }
         }
 
         /** Whether it has a bullet ready and enough time has passed since the last shot. */
@@ -602,7 +628,7 @@ final class Models {
 
         private void changeRow() {
             if (state() == State.MARCH) {
-                place((int) column(), (int) row() + rowChange.dy() * spacing());
+                place((int) column(), (int) (row() + rowChange.dy() * spacing()));
             }
         }
     }
@@ -736,7 +762,7 @@ final class Models {
         @Override
         boolean step(long iterations) {
             boolean moved = super.step(iterations);
-            if (hasCrossedEdge()) {
+            if (state() == State.FLYING && hasCrossedEdge()) {
                 setState(State.RELOADING);
             }
             return moved;
@@ -839,7 +865,7 @@ final class Models {
     }
 
     /**
-     * A bullet of an invader: it only flies in the eight directions. The invader tries to fire it
+     * A bullet of an invader: it only flies in the eight main directions. The invader tries to fire it
      * with each step, and a die decides whether it leaves. When it hits the ship or leaves the
      * world, it can be fired again. Each type of bullet extends this one with its own die, its own way
      * of aiming and, if it is not the normal one, its own speed.
@@ -899,10 +925,10 @@ final class Models {
         /** Faces where it has to go, when it has just left the invader. */
         abstract void aim();
 
-        /** One of the ways of aiming: any of the eight directions. */
+        /** One of the ways of aiming: any of the eight main directions. */
         void faceAtRandom() {
             Direction[] all = Direction.values();
-            face(all[random.nextInt(all.length)]);
+            face(all[2 * random.nextInt(all.length / 2)]);    // one in two: the main ones
         }
 
         /** Rolls the die, if the bullet is ready, and fires it when the lucky side comes up. */
@@ -1076,6 +1102,124 @@ final class Models {
         @Override
         void aim() {
             face(ship.row() < row() ? Direction.N : Direction.S);
+        }
+    }
+
+    /** The sign that says which level begins: it grows, stays for a moment and disappears. */
+    static final class LevelSign extends Model {
+        /** The only piece of the sign. */
+        private enum Part { WORDS }
+
+        /** Its sizes, one per frame: it grows, and the last ones keep it still. */
+        private static final int[] SIZES = {1, 2, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4};
+        private static final int SIZE_TICKS = 8;
+
+        /** The states: it waits for the first tick, is seen, and is gone. */
+        enum State implements Model.State {
+            WAITING(1), SHOWN(SIZES.length * SIZE_TICKS), GONE(0);
+
+            private final int ticks;
+
+            State(int ticks) {
+                this.ticks = ticks;
+            }
+
+            @Override
+            public int duration() {
+                return ticks;
+            }
+
+            @Override
+            public State nextState() {
+                return this == WAITING ? SHOWN : GONE;
+            }
+        }
+
+        private LevelSign(CellGrid cells, int level) {
+            super(cells, 1, 0);    // it never moves
+            addPiece(Part.WORDS, SpriteBuilder.level(level, SIZES), 0, 0, SIZE_TICKS);
+            place(cells.columns() / 2, cells.rows() * 2 / 3);
+            setState(State.WAITING);
+        }
+
+        @Override
+        void enter(Model.State next) {
+            switch ((State) next) {
+                case WAITING, GONE -> showOnly();    // nothing
+                case SHOWN -> showOnly(Part.WORDS);
+            }
+        }
+    }
+
+    /** The words of the end of the game: they grow, with a sad scale going down, and stay there. */
+    static final class GameOver extends Model {
+        /** The pieces: the words while they grow, one size per frame, and at their full size. */
+        private enum Part { GROWING, BIG }
+
+        /** Ticks that each size is seen, and each note lasts. */
+        private static final int SIZE_TICKS = 15;
+
+        /** The states: hidden while the game goes on, growing up to six times their size, and still. */
+        enum State implements Model.State {
+            HIDDEN(0), GROWING(6 * SIZE_TICKS), BIG(0);
+
+            private final int ticks;
+
+            State(int ticks) {
+                this.ticks = ticks;
+            }
+
+            @Override
+            public int duration() {
+                return ticks;
+            }
+
+            @Override
+            public State nextState() {
+                return BIG;
+            }
+        }
+
+        /** A minor scale going down, one note per size. */
+        private final Tune lament = new Tune(Instrument.TROMBONE, 200,
+                Note.C.hz(5), Note.A_SHARP.hz(4), Note.G_SHARP.hz(4), Note.G.hz(4), Note.F.hz(4), Note.D_SHARP.hz(4));
+        private final Sound sound;
+
+        private GameOver(CellGrid cells, Sound sound) {
+            super(cells, 1, 0);    // it never moves
+            this.sound = sound;
+            addPiece(Part.GROWING, SpriteBuilder.gameOver(1, 2, 3, 4, 5, 6), 0, 0, SIZE_TICKS);
+            addPiece(Part.BIG, SpriteBuilder.gameOver(6), 0, 0);
+            place(cells.columns() / 2, cells.rows() / 2);
+            setState(State.HIDDEN);
+        }
+
+        /** The words come out, only once. */
+        void show() {
+            if (state() == State.HIDDEN) {
+                setState(State.GROWING);
+            }
+        }
+
+        @Override
+        void enter(Model.State next) {
+            switch ((State) next) {
+                case HIDDEN -> showOnly();    // nothing
+                case GROWING -> showOnly(Part.GROWING);
+                case BIG -> {
+                    showOnly(Part.BIG);
+                    sound.slide(Instrument.TROMBONE, Note.D.hz(4), Note.C.hz(4), 1000);    // the last sob
+                }
+            }
+        }
+
+        /** While the words grow, a note sounds with each new size. */
+        @Override
+        boolean step(long iterations) {
+            if (state() == State.GROWING && stateTicks() % SIZE_TICKS == 0) {
+                lament.playNext(sound);
+            }
+            return super.step(iterations);
         }
     }
 }

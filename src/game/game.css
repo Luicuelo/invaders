@@ -42,3 +42,34 @@
 .toolbar .button:disabled {
     -fx-opacity: 0.35;
 }
+
+/* The keyboard mode: a check box drawn as a switch, whose knob slides to the right when it is on. */
+.toolbar .check-box {
+    -fx-text-fill: -light;
+    -fx-cursor: hand;
+}
+
+.toolbar .check-box .box {
+    -fx-background-color: black;
+    -fx-border-color: -light;
+    -fx-border-width: 1;
+    -fx-border-radius: 20;
+    -fx-background-radius: 20;
+    -fx-padding: 2 20 2 2;
+}
+
+.toolbar .check-box .mark {
+    -fx-background-color: -light;
+    -fx-background-radius: 20;
+    -fx-shape: null;
+    -fx-padding: 6;
+}
+
+.toolbar .check-box:selected .box {
+    -fx-background-color: #2e7d32;
+    -fx-padding: 2 2 2 20;
+}
+
+.toolbar .check-box:selected .mark {
+    -fx-background-color: white;
+}

@@ -17,20 +17,20 @@ package game;
  * a cell in the centre to turn about. Every row of a drawing has the same length.
  */
 final class Drawings {
-    /** Hull of the ship, pointing north: solid border, fainter fill, curved bottom. */
+    /** Hull of the ship, pointing north: solid border, two cells thick to stand the turns, and fainter fill. */
     static final String[] HULL = {
             "      #      ",
-            "     #*#     ",
-            "    #***#    ",
-            "    #***#    ",
-            "   #*****#   ",
-            "   #*****#   ",
-            "  #*******#  ",
-            "  #*******#  ",
-            " #*********# ",
-            " #**#####**# ",
-            " ##       ## ",
-            "##         ##",
+            "     ###     ",
+            "    #####    ",
+            "    ##*##    ",
+            "    ##*##    ",
+            "   ##***##   ",
+            "   ##***##   ",
+            "  ##*****##  ",
+            "  ##*****##  ",
+            " ##*******## ",
+            " ########### ",
+            "####     ####",
             "             "
     };
 
@@ -473,6 +473,28 @@ final class Drawings {
             "#",
             "#",
             "#"
+    };
+
+    /** What is read when a level begins, before its number. */
+    static final String[] LEVEL = {
+            "#     ##### #   # ##### #    ",
+            "#     #     #   # #     #    ",
+            "#     #     #   # #     #    ",
+            "#     ####  #   # ####  #    ",
+            "#     #     #   # #     #    ",
+            "#     #      # #  #     #    ",
+            "##### #####   #   ##### #####"
+    };
+
+    /** What is read at the end. */
+    static final String[] GAME_OVER = {
+            " ###   ###  #   # #####      ###  #   # ##### #### ",
+            "#   # #   # ## ## #         #   # #   # #     #   #",
+            "#     #   # # # # #         #   # #   # #     #   #",
+            "# ### ##### # # # ####      #   # #   # ####  #### ",
+            "#   # #   # #   # #         #   # #   # #     # #  ",
+            "#   # #   # #   # #         #   #  # #  #     #  # ",
+            " #### #   # #   # #####      ###    #   ##### #   #"
     };
 
     /** The ten digits, each one at the position of its value. */

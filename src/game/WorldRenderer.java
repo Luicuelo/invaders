@@ -53,6 +53,11 @@ final class WorldRenderer {
         renderFrame();
     }
 
+    /** Forwards the choice of keyboard or mouse to the model. */
+    void setKeyboardMode(boolean on) {
+        simulation.setKeyboardMode(on);
+    }
+
     /** Forwards a key press to the model, which decides what it means. */
     void keyPressed(KeyCode key) {
         simulation.keyPressed(key);
