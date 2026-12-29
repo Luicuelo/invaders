@@ -20,16 +20,16 @@ final class Drawings {
     /** Hull of the ship, pointing north: solid border, two cells thick to stand the turns, and fainter fill. */
     static final String[] HULL = {
             "      #      ",
+            "      #      ",
             "     ###     ",
-            "    #####    ",
             "    ##*##    ",
-            "    ##*##    ",
-            "   ##***##   ",
-            "   ##***##   ",
-            "  ##*****##  ",
-            "  ##*****##  ",
-            " ##*******## ",
-            " ########### ",
+            "   ###*###   ",
+            "   ###*###   ",
+            "   ###*###   ",
+            "  ###***###  ",
+            " ###*****### ",
+            "###*******###",
+            "#############",
             "####     ####",
             "             "
     };
