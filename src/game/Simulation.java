@@ -1,6 +1,5 @@
- package game;
+package game;
 
-import java.util.ArrayList;
 import java.util.List;
 
 import game.Entities.Bullet;
@@ -22,8 +21,8 @@ import game.Sound.Note;
  * their path. When none is left, a harder level begins. What the player does becomes what the ship and its bullets want, and here it is
  * decided what happens when things touch, with the score and the lives. How each thing looks,
  * moves and sounds is in its own class: {@link Ship}, {@link Invader} and {@link InvaderBullet} with
- * their classes, and {@link Bullet}. W or UP thrusts, the mouse steers, and its button or SPACE fires. In the
- * keyboard mode A and D, or LEFT and RIGHT, steer instead of the mouse.
+ * their classes, and {@link Bullet}. W or UP thrusts, the mouse steers, and its button or SPACE fires. A and D,
+ * or LEFT and RIGHT, turn the ship.
  */
 final class Simulation {
     private final CellGrid cells;
@@ -33,8 +32,6 @@ final class Simulation {
     private final List<FuelTank> fuelTanks;
     /** Every invader, row after row, from the top one to the bottom one, also those that are gone. */
     private final List<Invader> invaders;
-    /** The bullets of all the invaders, which fly on when their invader is gone. */
-    private final List<InvaderBullet> invaderBullets = new ArrayList<>();
     private final Scoreboard scoreboard;
     private final GameOver gameOver;
     private int level;
@@ -44,8 +41,6 @@ final class Simulation {
     private final Sound sound;
     private final Keyboard keyboard;
     private final Mouse mouse;
-    /** Whether the keys steer the ship, instead of the mouse. */
-    private boolean keyboardMode;
 
     Simulation(CellGrid cells, Sound sound, Keyboard keyboard, Mouse mouse) {
         this.cells = cells;
@@ -59,13 +54,12 @@ final class Simulation {
         background = new Background(cells, ship);
         fuelTanks = entities.fuelTanks();
         invaders = entities.invaders(ship);
-        List<InvaderBullet> mines = new ArrayList<>();
-        List<Shield> shields = new ArrayList<>();
-        for (Invader invader : invaders) {
-            invaderBullets.addAll(invader.bullets);
-            mines.addAll(invader.getMines());
-            shields.add(invader.shield);
-        }
+        // The bullets fly on when their invader is gone, so each invader gives the ones it fires.
+        List<InvaderBullet> invaderBullets = invaders.stream()
+                .flatMap(invader -> invader.bullets.stream()).toList();
+        List<InvaderBullet> mines = invaders.stream()
+                .flatMap(invader -> invader.getMines().stream()).toList();
+        List<Shield> shields = invaders.stream().map(invader -> invader.shield).toList();
         gameOver = entities.gameOver();
         // The ship touches a fuel tank: it takes all the fuel, unless it needs none, and is shielded.
         ship.onCollision(fuelTanks, tank -> {
@@ -187,10 +181,7 @@ final class Simulation {
     /** What the player does becomes what the ship and its bullets want; they get there at their own pace. */
     private void steer(long iterations) {
         ship.thrust(thrusting());
-        if (keyboardMode) {
-            turnWithKeys(iterations);
-            putMouseAhead();
-        }
+        turnWithKeys(iterations);
         if (mouse.isKnown()) {
             ship.aimAt(mouse.column(), mouse.row());
         }
@@ -205,8 +196,12 @@ final class Simulation {
         }
     }
 
-    /** As if the mouse was where the ship looks, just past the edge of the world. */
-    private void putMouseAhead() {
+    /**
+     * Where the mouse has to be for the ship to look straight ahead: just past the edge of the world.
+     *
+     * @return the column and the row, in that order
+     */
+    int[] ahead() {
         Direction ahead = ship.direction();
         double column = ship.column();
         double row = ship.row();
@@ -214,7 +209,7 @@ final class Simulation {
             column += ahead.dx();
             row += ahead.dy();
         }
-        mouse.moveTo((int) Math.round(column), (int) Math.round(row));
+        return new int[] {(int) Math.round(column), (int) Math.round(row)};
     }
 
     /** Those that are not gone. */
@@ -239,11 +234,6 @@ final class Simulation {
                 bullet.pilot.turnAtOnce();
             }
         }
-    }
-
-    /** Chooses who steers the ship: the keys or the mouse. */
-    void setKeyboardMode(boolean on) {
-        keyboardMode = on;
     }
 
     private boolean thrusting() {

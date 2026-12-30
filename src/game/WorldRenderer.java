@@ -11,13 +11,20 @@ final class WorldRenderer {
     /** The picture, with one pixel per cell: it is magnified when it is drawn. */
     private final WritableImage image;
 
-    /** @param columns columns of the grids it shows, and so the rows */
+    /**
+     * @param canvas  where the grids are shown
+     * @param columns columns of the grids it shows: the picture gets one pixel across per cell
+     * @param rows    rows of the grids it shows: the picture gets one pixel down per cell
+     */
     WorldRenderer(Canvas canvas, int columns, int rows) {
         this.canvas = canvas;
         image = new WritableImage(columns, rows);
     }
 
-    /** The picture is opaque and covers the canvas whole, so nothing needs clearing. */
+    /**
+     * The picture is opaque and covers the canvas whole, so nothing needs clearing. The grid must have
+     * the columns and the rows this renderer was made for: its picture has one pixel per cell.
+     */
     void show(CellGrid cells) {
         image.getPixelWriter().setPixels(0, 0, cells.columns(), cells.rows(), PixelFormat.getByteBgraInstance(),
                 cells.picture(), 0, cells.columns() * CellGrid.BYTES_PER_COLOR);

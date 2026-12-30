@@ -219,9 +219,12 @@ final class Entities {
             refuel();
         }
 
-        /** It appears at home, shielded for a moment. */
+        /** It appears at home, shielded for a moment, with the tank full and every bullet ready. */
         void appear() {
             goHome();
+            for (Bullet bullet : bullets) {
+                bullet.setState(Bullet.State.READY);
+            }
             shield.setState(ShipShield.State.UP);
         }
 

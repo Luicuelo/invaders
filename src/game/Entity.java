@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
-import java.util.function.Predicate;
 
 /**
  * An entity of the world: some pieces, each one a sprite at a position relative to the entity's
@@ -54,11 +53,18 @@ class Entity {
     /** What to do when it touches others or has them near: one rule for each {@link #onCollision} or {@link #onNear}. */
     private final List<CollisionRule<?>> collisionRules = new ArrayList<>();
 
-    /** Which entities to look for, which of them count, and what to do with each one that does. */
-    private record CollisionRule<T extends Entity>(List<T> others, Predicate<Entity> counts, Consumer<T> action) {
+    /**
+     * Which entities to look for, how close they must be to count, and what to do with each one that does.
+     * A distance of zero counts what it touches; more than zero, what it touches or has its anchor
+     * nearer than that many cells.
+     */
+    private record CollisionRule<T extends Entity>(List<T> others, int distance, Consumer<T> action) {
         void check(Entity entity) {
-            List<T> found = others.stream().filter(other -> other != entity && counts.test(other)).toList();
-            found.forEach(action);
+            for (T other : others) {
+                if (other != entity && entity.isNear(other, distance)) {
+                    action.accept(other);
+                }
+            }
         }
     }
 
@@ -323,7 +329,7 @@ class Entity {
      * @param action what to do; it receives the entity that has been touched
      */
     <T extends Entity> void onCollision(List<T> others, Consumer<T> action) {
-        collisionRules.add(new CollisionRule<>(others, this::touches, action));
+        collisionRules.add(new CollisionRule<>(others, 0, action));
     }
 
     /**
@@ -343,7 +349,7 @@ class Entity {
      * are checked in the order they are added.
      */
     <T extends Entity> void onNear(List<T> others, int distance, Consumer<T> action) {
-        collisionRules.add(new CollisionRule<>(others, other -> isNear(other, distance), action));
+        collisionRules.add(new CollisionRule<>(others, distance, action));
     }
 
     private void checkCollisions() {
@@ -352,10 +358,19 @@ class Entity {
         }
     }
 
-    /** Whether the other is closer than some cells, from anchor to anchor. What is not seen is never near. */
+    /**
+     * Whether the other is near: touching it, or, with a distance, its anchor closer than that many
+     * cells. What is not seen in the other is never near. The entity itself need not be seen (the
+     * shield of an invader waits hidden).
+     */
     private boolean isNear(Entity other, int distance) {
-        return other.pieces.stream().anyMatch(Piece::collides)
-                && Math.hypot(other.column - column, other.row - row) < distance;
+        if (touches(other)) {
+            return true;
+        }
+        return distance > 0
+                && other.pieces.stream().anyMatch(Piece::collides)
+                && Math.hypot(shortWay((int) Math.round(column), (int) Math.round(other.column)),
+                        other.row - row) < distance;
     }
 
     /**
@@ -365,7 +380,7 @@ class Entity {
     private boolean touches(Entity other) {
         for (Piece mine : pieces) {
             for (Piece theirs : other.pieces) {
-                if (mine.collides() && theirs.collides() && mine.isNear(theirs) && mine.touches(theirs)) {
+                if (mine.collides() && theirs.collides() && mine.overlap(theirs) && mine.touches(theirs)) {
                     return true;
                 }
             }
@@ -457,7 +472,7 @@ class Entity {
         }
 
         /** Whether its rectangle overlaps that of a piece of another entity. */
-        boolean isNear(Piece other) {
+        boolean overlap(Piece other) {
             int dx = shortWay(left(), other.left());
             int dy = other.top() - top();
             return dx < width() && dx + other.width() > 0 && dy < height() && dy + other.height() > 0;

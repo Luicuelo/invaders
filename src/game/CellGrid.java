@@ -41,6 +41,9 @@ final class CellGrid {
         if (rows <= 0 || columns <= 0) {
             throw new IllegalArgumentException("The world needs at least one cell");
         }
+        if ((long) rows * columns > Integer.MAX_VALUE / BYTES_PER_COLOR) {
+            throw new IllegalArgumentException("The world is too large: its picture does not fit in one array");
+        }
         this.rows = rows;
         this.columns = columns;
         background = new byte[rows][columns];

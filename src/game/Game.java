@@ -68,7 +68,10 @@ public class Game extends Application {
             width = DEFAULT_WIDTH - DEFAULT_WIDTH % cellSize;
             height = DEFAULT_HEIGHT - DEFAULT_HEIGHT % cellSize;
         }
-        if ((long) width * height > 32 * 1024 * 1024) {    // 128 MB, at four bytes per pixel
+        // The canvas takes four bytes a pixel and each cell eleven: four for its colour in the picture of
+        // the grid, three for its layers and four in the image the renderer shows. Together, no more than 128 MB.
+        long bytes = 4L * width * height + 11L * (width / cellSize) * (height / cellSize);
+        if (bytes > 128L * 1024 * 1024) {
             System.err.println("Dimensions are too large; using the defaults.");
             width = DEFAULT_WIDTH - DEFAULT_WIDTH % cellSize;
             height = DEFAULT_HEIGHT - DEFAULT_HEIGHT % cellSize;
@@ -97,7 +100,6 @@ public class Game extends Application {
         pauseButton.setOnAction(event -> pauseAnimation());
         iterationButton.setOnAction(event -> advance());
         resetButton.setOnAction(event -> resetWorld());
-        keyboardSwitch.setOnAction(event -> simulation.setKeyboardMode(keyboardSwitch.isSelected()));
         // Arrow keys are game keys: a focused button would swallow UP for focus
         // traversal before the scene handler ever sees it.
         for (Button button : new Button[] {startButton, pauseButton, iterationButton, resetButton}) {
@@ -139,13 +141,14 @@ public class Game extends Application {
         Scene scene = new Scene(root);
         applyStyle(scene);
         // ENTER and ESC press buttons; what any other key means is the business of the rules.
+        // Turning with the keys belongs to the keyboard mode: in mouse mode those keys are not passed on.
         scene.setOnKeyPressed(event -> {
             switch (event.getCode()) {
                 case ENTER -> startButton.fire();
                 case ESCAPE -> resetButton.fire();
                 default -> {
                     Keyboard.Key key = keyOf(event.getCode());
-                    if (key != null) {
+                    if (key != null && (keyboardSwitch.isSelected() || !turnsWithKeys(key))) {
                         keyboard.press(key);
                     }
                 }
@@ -189,6 +192,12 @@ public class Game extends Application {
         };
     }
 
+    /** Whether the key turns the ship in keyboard mode: A and D, or LEFT and RIGHT. */
+    private static boolean turnsWithKeys(Keyboard.Key key) {
+        return key == Keyboard.Key.A || key == Keyboard.Key.D
+                || key == Keyboard.Key.LEFT || key == Keyboard.Key.RIGHT;
+    }
+
     private static int positiveParameter(Map<String, String> parameters, String name, int fallback) {
         String value = parameters.get(name);
         if (value == null) {
@@ -222,8 +231,12 @@ public class Game extends Application {
         stage.setFullScreen(false);
     }
 
-    /** One simulation tick, and its count. */
+    /** One simulation tick, and its count. In keyboard mode the mouse is kept ahead of the ship. */
     private void tick() {
+        if (keyboardSwitch.isSelected()) {
+            int[] ahead = simulation.ahead();
+            mouse.moveTo(ahead[0], ahead[1]);
+        }
         simulation.step(iterations);
         iterations++;
     }
@@ -254,7 +267,6 @@ public class Game extends Application {
         mouse.clear();
         cells = new CellGrid(rows, columns);
         simulation = new Simulation(cells, sound, keyboard, mouse);
-        simulation.setKeyboardMode(keyboardSwitch.isSelected());    // the new world does not know it
         paint();
     }
 
