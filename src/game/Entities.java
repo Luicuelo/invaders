@@ -188,8 +188,6 @@ final class Entities {
         final ShipShield shield;
         /** First tick when it can fire again. */
         private long nextShotTick;
-        /** First tick when the keys can turn it again. */
-        private long nextTurnTick;
         private final Sound sound;
 
         private Ship(CellGrid cells, Sound sound, int scale) {
@@ -298,14 +296,6 @@ final class Entities {
             }
         }
 
-        /** The keys turn it to the next direction: at once, and again every five ticks while held. */
-        void turnTo(Direction next, long iterations) {
-            if (iterations >= nextTurnTick) {
-                nextTurnTick = iterations + 5;
-                face(next);
-            }
-        }
-
         /** Whether it has a bullet ready and enough time has passed since the last shot. */
         boolean canFire(long iterations) {
             return state() != State.EXPLODING && ammo() > 0 && iterations >= nextShotTick;
@@ -398,6 +388,12 @@ final class Entities {
         /** Goes where the ship is. */
         void cover() {
             place(ship.paintedColumn(), ship.paintedRow());
+        }
+
+        /** The walls stop the ship, not its shield: the part that does not fit is not seen. */
+        @Override
+        int wallMargin() {
+            return 0;
         }
 
         @Override
@@ -809,13 +805,13 @@ final class Entities {
         }
 
         /**
-         * It starts where the ship ends, going forwards. Near the left or right edge that may be
-         * past it, and so on the other side of the world.
+         * It starts where the ship ends, going forwards. Near an edge that may be past it:
+         * on the other side of the world if it is joined, or in the wall, where the bullet ends.
          */
         private void leaveFromNose() {
             face(ship.direction());
             int distance = ship.radius() + radius();
-            place(Math.floorMod(ship.columnAhead(distance), cells.columns()), ship.rowAhead(distance));
+            place(cells.wrapColumn(ship.columnAhead(distance)), cells.wrapRow(ship.rowAhead(distance)));
         }
 
         /** A bullet that leaves the world reloads. */

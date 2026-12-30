@@ -365,8 +365,9 @@ recorre en ese orden. Ninguna entidad pinta a otra.
 
 stamp pregunta el tamaño a cada bitmap, así que le da igual que sean distintos.
 
-Lo que se sale por la derecha aparece por la izquierda, y al revés. Arriba y abajo no se
-unen: lo que se sale por ahí no se pinta.
+Lo que se sale del mundo no se pinta, salvo que ese borde esté unido con el opuesto: entonces
+aparece por el otro lado. Se elige al crear el CellGrid, con Wrap: NONE, ninguno, como en este
+juego; EW, la derecha con la izquierda; o ALL, también arriba con abajo.
 
 
 9. CÓMO AÑADIR UN OBJETO NUEVO

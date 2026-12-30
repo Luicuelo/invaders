@@ -210,8 +210,8 @@ class Entity {
     }
 
     /**
-     * Moves the anchor along the heading. Past the right edge it comes back in on the left one, and
-     * the other way round; at the top and the bottom it stops. The longer of its two axes
+     * Moves the anchor along the heading. Past a joined edge of the world it comes back in on
+     * the opposite one; at any other it stops. The longer of its two axes
      * advances {@code cellsPerMove}, so on a diagonal both do.
      */
     private void move() {
@@ -220,8 +220,8 @@ class Entity {
         double longer = Math.max(Math.abs(dx), Math.abs(dy));
         double nextColumn = column + thousandths(dx / longer) * cellsPerMove;
         double nextRow = row + thousandths(dy / longer) * cellsPerMove;
-        column = wrapColumn(nextColumn);
-        row = keepInside(nextRow);
+        column = insideColumn(nextColumn);
+        row = insideRow(nextRow);
         crossedEdge = column != nextColumn || row != nextRow;
     }
 
@@ -230,16 +230,32 @@ class Entity {
         return Math.round(value * 1000) / 1000.0;
     }
 
-    private double wrapColumn(double position) {
-        if (position < 0) {
-            return position + cells.columns();
-        }
-        return position < cells.columns() ? position : position - cells.columns();
+    /** The column in the world for a position that may be past a side: round the world, or against the wall. */
+    private double insideColumn(double position) {
+        return cells.joinsSides() ? goRound(position, cells.columns()) : keepInside(position, cells.columns());
     }
 
-    /** The closest row where the whole entity fits between the top and the bottom. */
-    private double keepInside(double position) {
-        return Math.max(radius(), Math.min(position, cells.rows() - 1 - radius()));
+    /** The same with the row, past the top or the bottom. */
+    private double insideRow(double position) {
+        return cells.joinsTopAndBottom() ? goRound(position, cells.rows()) : keepInside(position, cells.rows());
+    }
+
+    /** Past one edge, it comes back in on the opposite one. */
+    private static double goRound(double position, int size) {
+        if (position < 0) {
+            return position + size;
+        }
+        return position < size ? position : position - size;
+    }
+
+    /** The closest position between two walls that leaves its margin to both. */
+    private double keepInside(double position, int size) {
+        return Math.max(wallMargin(), Math.min(position, size - 1 - wallMargin()));
+    }
+
+    /** Cells from its anchor to a wall when the wall stops it: half its width, so that it is seen whole. */
+    int wallMargin() {
+        return radius();
     }
 
     boolean hasCrossedEdge() {
@@ -285,14 +301,14 @@ class Entity {
         return baseTicksPerMove + 1 - ticksPerMove;
     }
 
-    /** Column where the entity is seen: its anchor plus the lead. */
+    /** Column where the entity is seen: its anchor plus the lead, without leaving the world. */
     int paintedColumn() {
-        return columnAhead(0);
+        return (int) insideColumn(columnAhead(0));
     }
 
     /** Row where the entity is seen: its anchor plus the lead, without leaving the world. */
     int paintedRow() {
-        return (int) keepInside(rowAhead(0));
+        return (int) insideRow(rowAhead(0));
     }
 
     /** Column of the point some cells in front of the place where the entity is seen. */
@@ -369,8 +385,9 @@ class Entity {
         }
         return distance > 0
                 && other.pieces.stream().anyMatch(Piece::collides)
-                && Math.hypot(shortWay((int) Math.round(column), (int) Math.round(other.column)),
-                        other.row - row) < distance;
+                && Math.hypot(
+                        cells.columnOffset((int) Math.round(column), (int) Math.round(other.column)),
+                        cells.rowOffset((int) Math.round(row), (int) Math.round(other.row))) < distance;
     }
 
     /**
@@ -386,15 +403,6 @@ class Entity {
             }
         }
         return false;
-    }
-
-    /**
-     * Cells from one column to another by the shorter way round the world: negative to the left. Two
-     * entities on the left and right edges are close to each other.
-     */
-    private int shortWay(int from, int to) {
-        int columns = cells.columns();
-        return Math.floorMod(to - from + columns / 2, columns) - columns / 2;
     }
 
     /**
@@ -473,15 +481,15 @@ class Entity {
 
         /** Whether its rectangle overlaps that of a piece of another entity. */
         boolean overlap(Piece other) {
-            int dx = shortWay(left(), other.left());
-            int dy = other.top() - top();
+            int dx = cells.columnOffset(left(), other.left());
+            int dy = cells.rowOffset(top(), other.top());
             return dx < width() && dx + other.width() > 0 && dy < height() && dy + other.height() > 0;
         }
 
         /** Whether both paint the same cell. It looks only at the cells that both rectangles share. */
         boolean touches(Piece other) {
-            int dx = shortWay(left(), other.left());
-            int dy = other.top() - top();
+            int dx = cells.columnOffset(left(), other.left());
+            int dy = cells.rowOffset(top(), other.top());
             int right = Math.min(width(), dx + other.width());
             int bottom = Math.min(height(), dy + other.height());
             for (int y = Math.max(0, dy); y < bottom; y++) {

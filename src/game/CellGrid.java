@@ -9,10 +9,20 @@ package game;
  * cell, each cell taking the colour of the background mixed towards the colour of the sprite by
  * its intensity, and leaves the stamped layer empty for the next picture.
  *
- * <p>Right joins left, so the bitmap of a sprite that lies over one of those edges is painted on both
- * sides. Top and bottom do not join: what falls past them is not painted.
+ * <p>Which edges are joined is chosen when the world is made: see {@link Wrap}. The bitmap of a sprite that
+ * lies over a joined edge is painted on both sides; what falls past any other edge is not painted.
  */
 final class CellGrid {
+    /** The edges of the world that are joined: what leaves by one comes back in by the opposite one. */
+    enum Wrap {
+        /** None: the four edges are walls. */
+        NONE,
+        /** East and west, right with left; the top and the bottom are walls. */
+        EW,
+        /** All: right with left, and top with bottom. */
+        ALL
+    }
+
     /** Highest intensity a cell is painted with. */
     static final int MAX_INTENSITY = 255;
     /** Bytes of a colour: blue, green, red and alpha. */
@@ -20,6 +30,7 @@ final class CellGrid {
 
     private final int rows;
     private final int columns;
+    private final Wrap wrap;
 
     // background + cells × intensities ──paint()──▶ picture ──WorldRenderer.show()──▶ canvas
     /** Colour of each cell, row after row, once the layers are mixed. */
@@ -36,8 +47,9 @@ final class CellGrid {
     /**
      * @param rows    rows of cells
      * @param columns columns of cells
+     * @param wrap    which of its edges are joined
      */
-    CellGrid(int rows, int columns) {
+    CellGrid(int rows, int columns, Wrap wrap) {
         if (rows <= 0 || columns <= 0) {
             throw new IllegalArgumentException("The world needs at least one cell");
         }
@@ -46,6 +58,7 @@ final class CellGrid {
         }
         this.rows = rows;
         this.columns = columns;
+        this.wrap = wrap;
         background = new byte[rows][columns];
         cells = new byte[rows][columns];
         intensities = new byte[rows][columns];
@@ -65,10 +78,12 @@ final class CellGrid {
         return picture;
     }
 
-    /** Writes a palette index in the background: past the right edge comes the left one, and past the top or bottom, nothing. */
+    /** Writes a palette index in the background: past a joined edge comes the opposite one, and past any other, nothing. */
     void setBackground(int cellX, int cellY, int value) {
-        if (hasRow(cellY)) {
-            background[cellY][wrapColumn(cellX)] = (byte) value;
+        int column = wrapColumn(cellX);
+        int row = wrapRow(cellY);
+        if (hasCell(column, row)) {
+            background[row][column] = (byte) value;
         }
     }
 
@@ -110,9 +125,9 @@ final class CellGrid {
 
     /**
      * Writes the colour and the intensity of one bitmap of a sprite into the stamped layer, over
-     * the cells its square covers. The part of a bitmap that falls past the right edge is stamped
-     * on the left one, and the other way round; the part past the top or the bottom is not
-     * stamped. Where a cell already holds a stronger point, it keeps its colour and takes the
+     * the cells its square covers. The part of a bitmap that falls past a joined edge is stamped
+     * on the opposite one; the part past any other edge is not stamped.
+     * Where a cell already holds a stronger point, it keeps its colour and takes the
      * intensity halfway between both; a point as strong as the one there or stronger replaces it.
      *
      * @param sprite picture to stamp
@@ -124,14 +139,11 @@ final class CellGrid {
     void stamp(Sprite sprite, int bitmap, int left, int top, int fade) {
         Palette color = sprite.colorOf(bitmap);
         for (int row = 0; row < sprite.getHeight(bitmap); row++) {
-            int cellY = top + row;
-            if (!hasRow(cellY)) {
-                continue;
-            }
+            int cellY = wrapRow(top + row);
             for (int column = 0; column < sprite.getWidth(bitmap); column++) {
+                int cellX = wrapColumn(left + column);
                 int intensity = sprite.getIntensity(bitmap, column, row) * fade / MAX_INTENSITY;
-                if (intensity > 0) {
-                    int cellX = wrapColumn(left + column);
+                if (intensity > 0 && hasCell(cellX, cellY)) {
                     int current = intensities[cellY][cellX] & 0xFF;
                     if (intensity >= current) {
                         cells[cellY][cellX] = (byte) color.getIndex();
@@ -147,29 +159,54 @@ final class CellGrid {
     /**
      * Paints one colour over one cell of the picture, mixed by the intensity: 0 leaves the cell alone
      * and {@link #MAX_INTENSITY} covers it. It goes after {@link #paint}, which would erase it.
-     * Past the right edge comes the left one, and past the top or the bottom, nothing.
+     * Past a joined edge comes the opposite one, and past any other, nothing.
      */
     void stampPixel(int cellX, int cellY, byte[] color, int intensity) {
-        if (!hasRow(cellY)) {
-            return;
-        }
         int column = wrapColumn(cellX);
-        setPicture(column, cellY, mix(picture, position(column, cellY), color, intensity));
+        int row = wrapRow(cellY);
+        if (hasCell(column, row)) {
+            setPicture(column, row, mix(picture, position(column, row), color, intensity));
+        }
     }
 
     /** Whether a cell is in the world, without going round it. */
     boolean hasCell(int column, int row) {
-        return column >= 0 && column < columns() && hasRow(row);
+        return column >= 0 && column < columns() && row >= 0 && row < rows();
     }
 
-    /** Whether a row is in the world. */
-    private boolean hasRow(int row) {
-        return row >= 0 && row < rows();
+    /** Whether right joins left. */
+    boolean joinsSides() {
+        return wrap != Wrap.NONE;
     }
 
-    /** The column past the last is the first, and the one before the first is the last. */
-    private int wrapColumn(int column) {
-        return Math.floorMod(column, columns());
+    /** Whether the top joins the bottom. */
+    boolean joinsTopAndBottom() {
+        return wrap == Wrap.ALL;
+    }
+
+    /** If the sides are joined, the column past the last is the first, and the one before the first is the last. */
+    int wrapColumn(int column) {
+        return joinsSides() ? Math.floorMod(column, columns()) : column;
+    }
+
+    /** The same with the rows, if the top and the bottom are joined. */
+    int wrapRow(int row) {
+        return joinsTopAndBottom() ? Math.floorMod(row, rows()) : row;
+    }
+
+    /** How many columns to move to go from one to another, negative to the left: from 0 to 2, two. It goes by the shorter way round if the sides are joined. */
+    int columnOffset(int from, int to) {
+        return joinsSides() ? shortWay(from, to, columns()) : to - from;
+    }
+
+    /** The same with the rows, negative upwards: the shorter way round if the top and the bottom are joined. */
+    int rowOffset(int from, int to) {
+        return joinsTopAndBottom() ? shortWay(from, to, rows()) : to - from;
+    }
+
+    /** Cells from one place to another by the shorter way round: the first and the last are next to each other. */
+    private static int shortWay(int from, int to, int size) {
+        return Math.floorMod(to - from + size / 2, size) - size / 2;
     }
 
     /**

@@ -39,6 +39,9 @@ public class Game extends Application {
     private Sound sound;
     private Keyboard keyboard;
     private Mouse mouse;
+    /** In keyboard mode, where the keys want the ship to look, and the first tick when they can turn it again. */
+    private Direction keyboardAim;
+    private long nextTurnTick;
     private AnimationTimer animationTimer;
     private Button startButton;
     private Button pauseButton;
@@ -100,6 +103,7 @@ public class Game extends Application {
         pauseButton.setOnAction(event -> pauseAnimation());
         iterationButton.setOnAction(event -> advance());
         resetButton.setOnAction(event -> resetWorld());
+        keyboardSwitch.setOnAction(event -> keyboardAim = simulation.shipDirection());    // it goes on as it is
         // Arrow keys are game keys: a focused button would swallow UP for focus
         // traversal before the scene handler ever sees it.
         for (Button button : new Button[] {startButton, pauseButton, iterationButton, resetButton}) {
@@ -140,15 +144,14 @@ public class Game extends Application {
         stage.setTitle("Game");
         Scene scene = new Scene(root);
         applyStyle(scene);
-        // ENTER and ESC press buttons; what any other key means is the business of the rules.
-        // Turning with the keys belongs to the keyboard mode: in mouse mode those keys are not passed on.
+        // ENTER and ESC press buttons; the other keys are only noted down.
         scene.setOnKeyPressed(event -> {
             switch (event.getCode()) {
                 case ENTER -> startButton.fire();
                 case ESCAPE -> resetButton.fire();
                 default -> {
                     Keyboard.Key key = keyOf(event.getCode());
-                    if (key != null && (keyboardSwitch.isSelected() || !turnsWithKeys(key))) {
+                    if (key != null) {
                         keyboard.press(key);
                     }
                 }
@@ -158,6 +161,13 @@ public class Game extends Application {
             Keyboard.Key key = keyOf(event.getCode());
             if (key != null) {
                 keyboard.release(key);
+            }
+        });
+        // Without the focus the releases never arrive: whatever was held down is let go.
+        stage.focusedProperty().addListener((property, before, focused) -> {
+            if (!focused) {
+                keyboard.clear();
+                mouse.release();
             }
         });
         stage.setScene(scene);
@@ -190,12 +200,6 @@ public class Game extends Application {
             case SPACE -> Keyboard.Key.SPACE;
             default -> null;
         };
-    }
-
-    /** Whether the key turns the ship in keyboard mode: A and D, or LEFT and RIGHT. */
-    private static boolean turnsWithKeys(Keyboard.Key key) {
-        return key == Keyboard.Key.A || key == Keyboard.Key.D
-                || key == Keyboard.Key.LEFT || key == Keyboard.Key.RIGHT;
     }
 
     private static int positiveParameter(Map<String, String> parameters, String name, int fallback) {
@@ -231,14 +235,28 @@ public class Game extends Application {
         stage.setFullScreen(false);
     }
 
-    /** One simulation tick, and its count. In keyboard mode the mouse is kept ahead of the ship. */
+    /** One simulation tick, and its count. */
     private void tick() {
         if (keyboardSwitch.isSelected()) {
-            int[] ahead = simulation.ahead();
-            mouse.moveTo(ahead[0], ahead[1]);
+            moveMouseWithKeys();
         }
         simulation.step(iterations);
         iterations++;
+    }
+
+    /**
+     * The keyboard mode: D or RIGHT, and A or LEFT, move the mouse round the ship, one direction every five
+     * ticks while held. The rules only see a mouse, always far ahead of where the ship has to look.
+     */
+    private void moveMouseWithKeys() {
+        boolean right = keyboard.isDown(Keyboard.Key.D) || keyboard.isDown(Keyboard.Key.RIGHT);
+        boolean left = keyboard.isDown(Keyboard.Key.A) || keyboard.isDown(Keyboard.Key.LEFT);
+        if ((right || left) && iterations >= nextTurnTick) {
+            keyboardAim = right ? keyboardAim.rotate() : keyboardAim.antiRotate();
+            nextTurnTick = iterations + 5;
+        }
+        int[] cell = simulation.farCell(keyboardAim);
+        mouse.moveTo(cell[0], cell[1]);
     }
 
     /** One picture of the current state of the world, and its iteration. */
@@ -265,8 +283,10 @@ public class Game extends Application {
         iterations = 0;
         keyboard.clear();
         mouse.clear();
-        cells = new CellGrid(rows, columns);
+        cells = new CellGrid(rows, columns, CellGrid.Wrap.NONE);    // four walls; EW or ALL join its edges
         simulation = new Simulation(cells, sound, keyboard, mouse);
+        keyboardAim = simulation.shipDirection();
+        nextTurnTick = 0;
         paint();
     }
 

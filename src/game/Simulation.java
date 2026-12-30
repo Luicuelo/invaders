@@ -21,8 +21,7 @@ import game.Sound.Note;
  * their path. When none is left, a harder level begins. What the player does becomes what the ship and its bullets want, and here it is
  * decided what happens when things touch, with the score and the lives. How each thing looks,
  * moves and sounds is in its own class: {@link Ship}, {@link Invader} and {@link InvaderBullet} with
- * their classes, and {@link Bullet}. W or UP thrusts, the mouse steers, and its button or SPACE fires. A and D,
- * or LEFT and RIGHT, turn the ship.
+ * their classes, and {@link Bullet}. W or UP thrusts, the mouse steers, and its button or SPACE fires.
  */
 final class Simulation {
     private final CellGrid cells;
@@ -135,7 +134,7 @@ final class Simulation {
             gameOver.show();
             return;
         }
-        steer(iterations);
+        steer();
         for (FuelTank tank : fuelTanks) {
             tank.step(iterations);
         }
@@ -179,37 +178,27 @@ final class Simulation {
     }
 
     /** What the player does becomes what the ship and its bullets want; they get there at their own pace. */
-    private void steer(long iterations) {
+    private void steer() {
         ship.thrust(thrusting());
-        turnWithKeys(iterations);
         if (mouse.isKnown()) {
             ship.aimAt(mouse.column(), mouse.row());
         }
     }
 
-    /** D or RIGHT turns the ship to the right, and A or LEFT to the left. */
-    private void turnWithKeys(long iterations) {
-        if (keyboard.isDown(Key.D) || keyboard.isDown(Key.RIGHT)) {
-            ship.turnTo(ship.direction().rotate(), iterations);
-        } else if (keyboard.isDown(Key.A) || keyboard.isDown(Key.LEFT)) {
-            ship.turnTo(ship.direction().antiRotate(), iterations);
-        }
+    /** Where the ship looks. */
+    Direction shipDirection() {
+        return ship.direction();
     }
 
     /**
-     * Where the mouse has to be for the ship to look straight ahead: just past the edge of the world.
+     * A cell very far from the ship in a direction, past the edge of the world: going to it is going that way.
      *
      * @return the column and the row, in that order
      */
-    int[] ahead() {
-        Direction ahead = ship.direction();
-        double column = ship.column();
-        double row = ship.row();
-        while (cells.hasCell((int) Math.round(column), (int) Math.round(row))) {
-            column += ahead.dx();
-            row += ahead.dy();
-        }
-        return new int[] {(int) Math.round(column), (int) Math.round(row)};
+    int[] farCell(Direction direction) {
+        int distance = cells.columns() + cells.rows();
+        return new int[] {(int) Math.round(ship.column() + direction.dx() * distance),
+                (int) Math.round(ship.row() + direction.dy() * distance)};
     }
 
     /** Those that are not gone. */

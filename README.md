@@ -1,6 +1,6 @@
 # Game
 
-A minimal framework for simple 2D games in JavaFX: a world of cells, closed from side to side,
+A minimal framework for simple 2D games in JavaFX: a world of cells, with walls or with its edges joined,
 painted onto a canvas, sprites and images stamped over it, and sound effects
 from audio files or synthesized on the fly.
 
@@ -39,8 +39,9 @@ There is no build tool: the project is compiled with plain `javac` and run with
 All painting happens inside `CellGrid`; nothing is drawn on the canvas directly.
 
 1. `CellGrid` owns a background layer of palette indices (0–255) and a
-   picture with one colour per cell. Right joins left, so anything stamped over one of those edges
-   appears on the opposite side; top and bottom are walls.
+   picture with one colour per cell. Its `Wrap` says which edges are joined, so that anything
+   stamped over one of them appears on the opposite side: `NONE`, four walls, as in this game; `EW`, right with
+   left; or `ALL`, also top with bottom.
 2. Each picture is built in layers: `Simulation.paint()` calls `Entities.paint()`,
    which goes through the entities in the order of its enum `Layer`, and
    each `Entity.paint()` stamps its sprites (`stamp`) into the grid's stamped
@@ -58,17 +59,17 @@ All painting happens inside `CellGrid`; nothing is drawn on the canvas directly.
 
 | Class | What it does |
 |-------|--------------|
-| `Game` | JavaFX application: window, toolbar, animation loop; it makes the world and keeps the keyboard and the mouse up to date for the rules |
+| `Game` | JavaFX application: window, toolbar, animation loop; it makes the world and keeps the keyboard and the mouse up to date for the rules; in keyboard mode it moves the mouse with the keys |
 | `Keyboard` | The keys held down right now; the shell translates the toolkit's keys into its own |
 | `Mouse` | The cell where the mouse is and whether a button is held down |
 | `WorldRenderer` | Shows the picture of a `CellGrid` on the canvas, each cell as a square block |
 | `Shapes` | Points, lines, rectangles and circles over the background of a `CellGrid`; this game does not use them |
-| `CellGrid` | Background and stamped layers, the picture they make, sprite and image stamps, wrap from side to side |
+| `CellGrid` | Background and stamped layers, the picture they make, sprite and image stamps, and which edges are joined (`Wrap`) |
 | `Simulation` | The rules of the game, replaceable: `step()`, `paint()` |
 | `Background` | The stars behind the game, in the background layer: they go the opposite way to the ship |
 | `Scoreboard` | Score, lives, fuel and bullets left, stamped over the world with sprites |
 | `Entity` | An entity of the world: an anchor, a direction, a speed and some pieces, each one a sprite with its relative position, the ticks of each frame and whether it is seen; a state machine of its own (`setState()` changes the state, and `enter()` and `exit()` say what happens on entering it and on leaving it); `step()` moves it when it is its turn, `paint()` paints it and `onCollision()` and `onNear()` tell it what to do when it touches others or has them near |
-| `EntityPilot` | Takes an entity to what it wants: it keeps the heading and the speed to reach, and brings the real ones closer, the heading at each turn and the speed at each move. It moves the entity only in the eight directions, or at any angle |
+| `EntityPilot` | Takes an entity to what it wants: it keeps the heading and the speed to reach, and brings the real ones closer, the heading at each turn and the speed at each move. It moves the entity only in the eight main directions, in the sixteen, or at any angle |
 | `Entities` | The factory of the entities of this game: `ship()` makes the ship with its bullets and `invaders()` all the invaders, which `lineUp()` puts in their rows at the start of each level, each one at the scale `SCALE`. It keeps what it makes in layers, and `paint()` paints them in the order of the enum `Layer` |
 | `Entities.Ship`, `Entities.Invader1`…`Entities.Invader6`, `Entities.Bullet`, `Entities.AimedBullet`, `Entities.BarrierBullet`, `Entities.RandomBullet`, `Entities.DriftingMine`, `Entities.VerticalMine` | The entities of this game: each one extends `Entity` with its pieces, named in an enum, its states, and what only it can do: thrust, fire... Each invader class extends `Entities.Invader`, which marches in the direction all of them share and turns them all around at the edge, with its own sprite and colour. Each type of invader bullet extends `Entities.InvaderBullet`, with its own odds of being fired, its own way of aiming and, if it is not the normal one, its own speed; the mines share `Entities.Mine` |
 | `Entities.FuelTank` | A tank in a corner that fills up the ship when touched, and then is empty for a while |
@@ -186,7 +187,7 @@ src/
         Mouse.java         where the mouse is, and its button
         WorldRenderer.java shows the picture on the canvas, magnified
         Shapes.java        lines, rectangles and circles over the background
-        CellGrid.java      background, stamps, picture, wrap from side to side
+        CellGrid.java      background, stamps, picture, joined edges
         Simulation.java    the rules, replaceable (a ship that hunts rows of invaders)
         Background.java    stars that go the opposite way to the ship
         Scoreboard.java    score, lives, fuel and bullets left
@@ -220,13 +221,13 @@ build/                     compiled classes and resources (generated, not versio
 - Write a class that extends `Entity`, in `Entities`, for each visible thing, and a
   method of `Entities` that makes it and puts it in its `Layer`, which says what it is painted over: how often and how
   much it moves, `ticksPerMove` and `cellsPerMove`, how often and how much it
-  turns, `ticksPerTurn` (1 unless given) and `degreesPerTurn` (45 unless given). `addPiece(name, sprite, x, y, frameTicks)` gives it each
+  turns, `ticksPerTurn` (1 unless given) and `degreesPerTurn` (22.5 unless given). `addPiece(name, sprite, x, y, frameTicks)` gives it each
   of its sprites, at a position relative to its anchor, with the ticks that each frame
   is seen, and the name, a value of an
   enum of its own, is how the other methods call that piece. The rules say
   what the entity wants to its `pilot`: `aimAt()` to go to a cell and `setTargetTicksPerMove()`
   for its speed. An entity moves only in the eight main directions unless its pilot is told
-  `allowAnyAngle()`. Call `step()` on every tick: the entity turns, moves
+  `allowSixteenDirections()`, as the ship, or `allowAnyAngle()`, as its bullets. Call `step()` on every tick: the entity turns, moves
   and changes speed when it is time for it, and answers whether it moved.
   The faster it goes, the further ahead of its anchor it is painted. `place()` sets
   its position at once, `face()` its direction and `showOnly()` its visible pieces.
@@ -242,6 +243,7 @@ build/                     compiled classes and resources (generated, not versio
   state: one that lasts as long as its frames, like an explosion, shows them once. `Entity.paint()` stamps
   every shown piece in the bitmap of its direction, its relative position
   turned with the entity.
+- Choose which edges of the world are joined where `Game` makes the `CellGrid`: `Wrap.NONE`, `EW` or `ALL`.
 - Load PNGs with `Images.load`, wrap them in `Images.CellImage` and stamp them with
   its `stamp`, inside `Simulation.paintImages()`; derive variants with its other methods (mirrors, rotations, region copies).
 - Play sounds from the rules through the `Sound` field: `play("file.wav")` for an
