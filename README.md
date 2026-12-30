@@ -1,10 +1,9 @@
-# Game
+# Invaders
 
-A minimal framework for simple 2D games in JavaFX: a world of cells, with walls or with its edges joined,
-painted onto a canvas, sprites and images stamped over it, and sound effects
-from audio files or synthesized on the fly.
+A 2D game in JavaFX, after the classic arcade machines, on top of a small engine of its own: a world of
+cells painted onto a canvas, sprites drawn as text, and sounds synthesized on the fly.
 
-Out of the box it shows a small ship that hunts rows of invaders, six of each of
+A small ship hunts rows of invaders, six of each of
 six classes, one class to a row, with `Start` / `Pause` / `Iteration` / `Reset`
 controls (`Start` goes full screen and `Pause` leaves it); `Enter` presses `Start` and `Esc` presses `Reset`. With the `Keyboard` switch on, `A` and `D`, or the left and right arrows, turn the ship instead of the mouse, and
 the bullets go where it looks. The ship follows the mouse, `W` or the up arrow thrusts while there is fuel, and a mouse
@@ -27,9 +26,7 @@ When a bullet comes near, an invader is covered by a shield that the invader abo
 it with a ray, or the one below if the ship is higher: each one has a few, which reload, so it pays
 to shoot first the row farthest from the ship. When none is left a new level begins, with one more
 shield for each invader: from two in the first one up to five. Every 500 points give one
-more life. With the last one comes the GAME OVER. Everything else — the
-simulation, the sprites, the sounds — is meant to be replaced when you build your
-own game.
+more life. With the last one comes the GAME OVER.
 
 There is no build tool: the project is compiled with plain `javac` and run with
 `java`, pointing `--module-path` at a local JavaFX SDK.
@@ -88,7 +85,7 @@ All painting happens inside `CellGrid`; nothing is drawn on the canvas directly.
 | `Sound.Note` | The twelve notes and their frequency in each octave: `Note.A.hz(4)` is 440 Hz |
 | `Sound.Tune` | Notes for one instrument, played one at each call, over and over: the march of the invaders |
 | `Synthesizer` | Plays instruments on an emulated SID, the sound chip of the Commodore 64, with three voices at the same time |
-| `GameSound` | Implements `Sound`: plays the audio files from `/game/sounds/` through JavaFX, and leaves the instruments to `Synthesizer` |
+| `GameSound` | Implements `Sound`: plays the audio files from `/invaders/sounds/` through JavaFX, and leaves the instruments to `Synthesizer` |
 | `resid` (package) | reSID, the emulator of the SID; see [Credits](#credits) |
 
 ## How a sprite is turned
@@ -128,22 +125,22 @@ its full path.
 Windows (PowerShell):
 
 ```powershell
-javac -d build --module-path "path\to\javafx-sdk-21.0.8\lib" --add-modules javafx.controls,javafx.graphics,javafx.media src\game\*.java src\resid\*.java
-Copy-Item -Recurse src\game\sounds build\game\sounds
-Copy-Item src\game\game.css build\game
+javac -d build --module-path "path\to\javafx-sdk-21.0.8\lib" --add-modules javafx.controls,javafx.graphics,javafx.media src\invaders\*.java src\resid\*.java
+Copy-Item -Recurse src\invaders\sounds build\invaders\sounds
+Copy-Item src\invaders\game.css build\invaders
 ```
 
 Linux (bash):
 
 ```bash
-javac -d build --module-path "/path/to/javafx-sdk-21.0.8/lib" --add-modules javafx.controls,javafx.graphics,javafx.media src/game/*.java src/resid/*.java
-cp -r src/game/sounds build/game/
-cp src/game/game.css build/game/
+javac -d build --module-path "/path/to/javafx-sdk-21.0.8/lib" --add-modules javafx.controls,javafx.graphics,javafx.media src/invaders/*.java src/resid/*.java
+cp -r src/invaders/sounds build/invaders/
+cp src/invaders/game.css build/invaders/
 ```
 
 The classes are written to `build/`. `javac` does not copy resources, so the
 `sounds` folder and `game.css`, the look of the toolbar, are copied next to the
-classes: the game reads them from the classpath. Put your own images in `src/game/images/` and copy that folder
+classes: the game reads them from the classpath. Put your own images in `src/invaders/images/` and copy that folder
 the same way.
 
 ## Run
@@ -151,13 +148,13 @@ the same way.
 Windows (PowerShell):
 
 ```powershell
-java --module-path "path\to\javafx-sdk-21.0.8\lib" --add-modules javafx.controls,javafx.graphics,javafx.media -cp build game.Game
+java --module-path "path\to\javafx-sdk-21.0.8\lib" --add-modules javafx.controls,javafx.graphics,javafx.media -cp build invaders.Game
 ```
 
 Linux (bash):
 
 ```bash
-java --module-path "/path/to/javafx-sdk-21.0.8/lib" --add-modules javafx.controls,javafx.graphics,javafx.media -cp build game.Game
+java --module-path "/path/to/javafx-sdk-21.0.8/lib" --add-modules javafx.controls,javafx.graphics,javafx.media -cp build invaders.Game
 ```
 
 Named parameters are appended after the main class:
@@ -169,7 +166,7 @@ Named parameters are appended after the main class:
 | `--cell-size` | 3       | size of one cell in pixels |
 
 ```bash
-java --module-path "/path/to/javafx-sdk-21.0.8/lib" --add-modules javafx.controls,javafx.graphics,javafx.media -cp build game.Game --width=1024 --height=768 --cell-size=4
+java --module-path "/path/to/javafx-sdk-21.0.8/lib" --add-modules javafx.controls,javafx.graphics,javafx.media -cp build invaders.Game --width=1024 --height=768 --cell-size=4
 ```
 
 Frames that would need more than 128 MB of pixels fall back to the default
@@ -181,7 +178,7 @@ down to the closest multiple below it; a width or height below 3 pixels is inval
 
 ```
 src/
-    game/
+    invaders/
         Game.java          JavaFX application: window, toolbar, animation loop
         Keyboard.java      keys held down right now
         Mouse.java         where the mouse is, and its button
@@ -209,53 +206,10 @@ src/
 build/                     compiled classes and resources (generated, not versioned)
 ```
 
-## Building your own game
+## Building another game
 
-- Replace `Simulation`: `step(iterations)` advances the simulation,
-  `paint()` paints what the world should show into the grid. The animation loop
-  of `Game` calls them.
-- Draw pictures as text in `Drawings` and add a method to `SpriteBuilder` that
-  returns them ready to stamp, as `hull(scale)` and `invader(kind, scale)` do:
-  call `spriteOf` with one drawing and one colour per frame, and the number of
-  directions: 8, 4, or 1 for a picture that never turns.
-- Write a class that extends `Entity`, in `Entities`, for each visible thing, and a
-  method of `Entities` that makes it and puts it in its `Layer`, which says what it is painted over: how often and how
-  much it moves, `ticksPerMove` and `cellsPerMove`, how often and how much it
-  turns, `ticksPerTurn` (1 unless given) and `degreesPerTurn` (22.5 unless given). `addPiece(name, sprite, x, y, frameTicks)` gives it each
-  of its sprites, at a position relative to its anchor, with the ticks that each frame
-  is seen, and the name, a value of an
-  enum of its own, is how the other methods call that piece. The rules say
-  what the entity wants to its `pilot`: `aimAt()` to go to a cell and `setTargetTicksPerMove()`
-  for its speed. An entity moves only in the eight main directions unless its pilot is told
-  `allowSixteenDirections()`, as the ship, or `allowAnyAngle()`, as its bullets. Call `step()` on every tick: the entity turns, moves
-  and changes speed when it is time for it, and answers whether it moved.
-  The faster it goes, the further ahead of its anchor it is painted. `place()` sets
-  its position at once, `face()` its direction and `showOnly()` its visible pieces.
-  Each entity has an enum of states, each lasting so many ticks, 0 for ever, and
-  `nextState()` is the one it goes into when a state lasts out. `setState()`
-  changes the state, and `enter()` and `exit()` say what the entity does on entering a
-  state and on leaving it, as the explosion of the ship and the invaders does; what
-  it does on each tick goes in its `step()`. `onCollision(entities, action)` makes
-  it look, at the end of every step, whether it touches any entity of a list, and do
-  something with it: rectangles first, then cell by cell. `onNear(entities, distance, action)` does
-  the same with those that are close, and `Entity.onCollision(ones, others, action)` sets one rule for a whole list. `setSolid()` leaves a
-  piece out, such as a flame. The animations start with the
-  state: one that lasts as long as its frames, like an explosion, shows them once. `Entity.paint()` stamps
-  every shown piece in the bitmap of its direction, its relative position
-  turned with the entity.
-- Choose which edges of the world are joined where `Game` makes the `CellGrid`: `Wrap.NONE`, `EW` or `ALL`.
-- Load PNGs with `Images.load`, wrap them in `Images.CellImage` and stamp them with
-  its `stamp`, inside `Simulation.paintImages()`; derive variants with its other methods (mirrors, rotations, region copies).
-- Play sounds from the rules through the `Sound` field: `play("file.wav")` for an
-  audio file, `play(instrument, hz, ms)` for a note, with `Note` to name it,
-  `slide(instrument, fromHz, toHz, ms)` for one that changes pitch, and `start(instrument, hz)`
-  / `stop(instrument)` for one that lasts. Pass `Sound.SILENT` to run without
-  audio.
-- Make a new sound by adding a line to `Sound.Instrument`: a wave and four numbers from
-  0 to 15.
-- Add colours to `Palette` and use their indices in the background and the
-  drawing helpers.
-- Adjust `TICK_NANOS` in `Game.FrameTimer` to change the simulation speed.
+The engine under this game is a project of its own, `Game`, with a small example to start from. This one keeps
+its own copy.
 
 ## Credits
 

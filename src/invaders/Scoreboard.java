@@ -1,4 +1,4 @@
-package game;
+package invaders;
 
 /**
  * What the player needs to know, painted over the world: the score on the left, the lives in the

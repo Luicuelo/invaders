@@ -1,4 +1,4 @@
-package game;
+package invaders;
 
 /**
  * The sixteen directions, clockwise from north: the four of the compass, the four diagonals, and the

@@ -1,4 +1,4 @@
-package game;
+package invaders;
 
 /** Where the mouse is right now, in cells, and whether a button is held down. */
 final class Mouse {

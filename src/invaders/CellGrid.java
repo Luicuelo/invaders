@@ -1,4 +1,4 @@
-package game;
+package invaders;
 
 /**
  * The picture of the world, one colour per cell, made from layers of palette indices: the

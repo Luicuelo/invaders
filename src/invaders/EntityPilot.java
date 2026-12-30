@@ -1,4 +1,4 @@
-package game;
+package invaders;
 
 /**
  * Takes an entity to what it wants. The entity only knows how it is now; the pilot knows the heading

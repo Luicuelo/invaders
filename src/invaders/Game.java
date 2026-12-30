@@ -1,4 +1,4 @@
-package game;
+package invaders;
 
 import java.net.URL;
 import java.util.Map;
@@ -141,7 +141,7 @@ public class Game extends Application {
         };
         resetWorld();
         updateControls();
-        stage.setTitle("Game");
+        stage.setTitle("Invaders");
         Scene scene = new Scene(root);
         applyStyle(scene);
         // ENTER and ESC press buttons; the other keys are only noted down.

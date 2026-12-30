@@ -1,4 +1,4 @@
-package game;
+package invaders;
 
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;

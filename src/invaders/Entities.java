@@ -1,4 +1,4 @@
-package game;
+package invaders;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -6,9 +6,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 
-import game.Sound.Instrument;
-import game.Sound.Note;
-import game.Sound.Tune;
+import invaders.Sound.Instrument;
+import invaders.Sound.Note;
+import invaders.Sound.Tune;
 
 /**
  * The things of this game, to be replaced when building another one: {@link Ship}, {@link Invader}

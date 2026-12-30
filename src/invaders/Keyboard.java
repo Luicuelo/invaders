@@ -1,4 +1,4 @@
-package game;
+package invaders;
 
 import java.util.EnumSet;
 import java.util.Set;

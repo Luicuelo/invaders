@@ -3,9 +3,9 @@
     "configurations": [
         {
             "type": "java",
-            "name": "Game",
+            "name": "Invaders",
             "request": "launch",
-            "mainClass": "game.Game",
+            "mainClass": "invaders.Game",
             "vmArgs": "--module-path \"C:\\Program Files\\Java\\javafx-sdk-21.0.8\\lib\" --add-modules javafx.controls,javafx.graphics,javafx.media"
         },
         {

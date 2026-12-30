@@ -1,4 +1,4 @@
-package game;
+package invaders;
 
 /**
  * The pictures of the game, drawn as text: one character per cell, which says how strongly the cell

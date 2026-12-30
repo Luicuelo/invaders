@@ -1,19 +1,19 @@
-package game;
+package invaders;
 
 import java.util.List;
 
-import game.Entities.Bullet;
-import game.Entities.FuelTank;
-import game.Entities.GameOver;
-import game.Entities.Invader;
-import game.Entities.InvaderBullet;
-import game.Entities.LevelSign;
-import game.Entities.Shield;
-import game.Entities.Ship;
-import game.Entities.ShipShield;
-import game.Keyboard.Key;
-import game.Sound.Instrument;
-import game.Sound.Note;
+import invaders.Entities.Bullet;
+import invaders.Entities.FuelTank;
+import invaders.Entities.GameOver;
+import invaders.Entities.Invader;
+import invaders.Entities.InvaderBullet;
+import invaders.Entities.LevelSign;
+import invaders.Entities.Shield;
+import invaders.Entities.Ship;
+import invaders.Entities.ShipShield;
+import invaders.Keyboard.Key;
+import invaders.Sound.Instrument;
+import invaders.Sound.Note;
 
 /**
  * The rules of the game, to be replaced when building another one: a ship hunts rows of invaders,

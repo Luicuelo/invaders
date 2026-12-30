@@ -1,4 +1,4 @@
-package game;
+package invaders;
 
 /**
  * The factory of the sprites of the game: it turns the text {@link Drawings} into the

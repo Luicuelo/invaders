@@ -1,4 +1,4 @@
-package game;
+package invaders;
 
 /**
  * The sound of the game, as an interface so that the rules do not depend on

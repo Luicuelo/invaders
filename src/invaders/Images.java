@@ -1,4 +1,4 @@
-package game;
+package invaders;
 
 import java.net.URL;
 

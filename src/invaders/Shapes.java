@@ -1,4 +1,4 @@
-package game;
+package invaders;
 
 /**
  * Points, lines, rectangles and circles over the background of a {@link CellGrid}, in palette indices.
